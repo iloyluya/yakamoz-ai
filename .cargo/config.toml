@@ -1,0 +1,7 @@
+﻿# Visual Studio C++ derleyicisi Türkçe karakterli yollarda (İloş, ş, ı) hata veriyor.
+# Bu yüzden derleme çıktısı ASCII karakterli bir klasöre yönlendiriliyor.
+[build]
+target-dir = "C:/dev/ders-target"
+
+[env]
+UseStructuredOutput = "false"
