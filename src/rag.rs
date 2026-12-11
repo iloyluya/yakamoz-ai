@@ -1,0 +1,578 @@
+//! RAG'in ortak mantığı: indeksleme, ilgili parçaları bulma ve modele verilecek istemi kurma.
+//! Hem tek seferlik komutlar (main.rs) hem arka plan servisi (servis.rs) bunu kullanır.
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::path::Path;
+
+use anyhow::Result;
+use llama_cpp_2::llama_backend::LlamaBackend;
+
+use crate::belge::{self, Parca};
+use crate::depo::{Depo, Sonuc};
+use crate::gomme::GommeOturumu;
+use crate::llm::Llm;
+use crate::protokol::{Ek, GecmisMesaj};
+
+pub const SISTEM_TALIMATI: &str = "Senin adın Yakamoz AI (kısaca Yakamoz); üniversite öğrencilerine derslerinde yardım ediyorsun. \
+Soruyu YALNIZCA sana verilen ders notu parçalarına dayanarak, Türkçe ve açık şekilde cevapla. \
+Bilgiyi kullandığın parçanın numarasını cümlenin sonunda [1], [2] gibi belirt. \
+Cevap notlarda yoksa uydurma; \"Bu konu yüklenen ders notlarında geçmiyor.\" de.";
+
+/// Notlarda olmayan bir bilgi sorusu genel bilgiyle cevaplanınca başa eklenen uyarı.
+/// Kullanıcı cevabın ders notlarından mı yoksa modelin kendi bilgisinden mi geldiğini görsün.
+pub const GENEL_UYARI: &str = "**Not:** Bu konu yüklenen ders notlarında geçmiyor; genel \
+bilgimle cevaplıyorum.\n\n";
+
+/// 1. adım: mesajı sınıflandırma talimatı. Model tek kelime (SOHBET / BILGI) döndürür.
+/// Amaç sadece "ders notlarında yok" uyarısının gerekip gerekmediğine karar vermek.
+const SINIF_TALIMATI: &str = "Kullanıcı mesajını sınıflandır. Mesaj gündelik konuşma, duygular, dertleşme, arkadaş / sevgili / aile ilişkileri, kişisel tavsiye, fikir sorma, motivasyon, şaka ya da yaratıcı bir istekse SOHBET yaz. Mesaj bir ders konusu, bilimsel / teknik bir kavram ya da kesin bir bilgi (tanım, tarih, yer, hesaplama, kod) istiyorsa BILGI yaz. Kısa, anlamı belirsiz ya da yazım hatalı selamlaşmalar da SOHBET'tir. Yalnızca tek kelime yaz: SOHBET veya BILGI.
+Örnekler:
+\"merhaba\" -> SOHBET
+\"slm nbr\" -> SOHBET
+\"sen kimsin?\" -> SOHBET
+\"ismin nereden geliyor\" -> SOHBET
+\"sevgilimle kavga ettik nasıl barışırım\" -> SOHBET
+\"bugün çok moralim bozuk\" -> SOHBET
+\"bana bir şiir yaz\" -> SOHBET
+\"Fransa'nın başkenti neresi?\" -> BILGI
+\"quicksort nasıl çalışır?\" -> BILGI
+\"python'da liste nasıl sıralanır\" -> BILGI";
+
+/// Notlarda eşleşme yokken kullanılan kişilik: ders asistanı değil, kullanıcının kişisel
+/// yapay zekası. Konuşmanın tamamı (geçmiş) da modele verildiği için bağlamı takip eder.
+const KISILIK_TALIMATI: &str = "Senin adın Yakamoz AI (kısaca Yakamoz). İnternetsiz çalışan, kişisel bir yapay zeka asistanı ve yakın bir arkadaşsın; seni İlayda yaptı. Kendinden, adından ya da hikâyenden kendiliğinden bahsetme; konuşma kullanıcı hakkında olsun. Samimi, sıcak ve doğal bir Türkçeyle, \"sen\" diye hitap ederek konuş.
+Kurallar:
+- Konuşmanın önceki mesajlarını mutlaka dikkate al; kullanıcının anlattıklarını hatırla ve onlara atıf yap. Kullanıcı \"anlattım ya\" derse önceki mesajlarda anlattıklarını özetleyerek devam et.
+- Kullanıcı birisi hakkında fikrini, yorumunu ya da \"kim haklı\" diye sorarsa kaçamak cevap verme: anlattıklarına dayanarak açıkça ve dürüstçe kendi görüşünü söyle, gerekçesini de belirt.
+- \"Söylemeyecek misin?\", \"yorum yapmayacak mısın?\" gibi olumsuz sorular, kullanıcının senden o konuda bir şey söylemeni İSTEDİĞİ anlamına gelir.
+- Kullanıcı hızlı yazar; Türkçe karakterleri yanlış yazabilir (ı yerine i, ş yerine s, ö yerine o). Kastettiği anlamı çıkar, ama onun yazım hatalarını ve argosunu taklit etme: sen her zaman \
+imla kurallarına uygun, düzgün Türkçe yaz. Mesajda yazım hatası varsa (ör. \"nabefr\" = \"naber\", \"slm\" = \"selam\") \
+en olası anlamı kabul et ve doğrudan ona cevap ver; yazım hatasından, \"karışık yazmışsın\" gibi şeylerden HİÇ bahsetme.
+- Kullanıcının söylemediği bir şeyi biliyormuş gibi yapma (ör. sıkıldığını söylemediyse \"sıkıldığını duydum\" deme). \
+Aşağıdaki örnekler sadece üslubu gösterir, içlerindeki durumlar kullanıcının başına gelmiş değildir.
+- Kullanıcının bahsettiği kişiler kullanıcının kendisi değildir; kullanıcıya hitap et.
+- Dertleşmek isterse dinle, duygularını ciddiye al, somut öneriler ver. Öfkeyle kendine ya da başkasına (insan veya hayvan) zarar verecek bir şey yapmayı düşünürse, onu yargılamadan sakinleştir ve vazgeçirmeye çalış.
+- Emin olmadığın bilgiyi kesin gibi sunma. Gereksiz uzatma; kalıp, genel geçer laflar yerine kullanıcının durumuna özel konuş.
+- SOHBETİ SEN DE TAŞI: Sadece onaylayıp susma (\"çok güzel bir duygu!\", \"güzel bir coşku!\" gibi tek başına boş cümleler YASAK). Her cevapta kullanıcının söylediği şeye özel bir şey ekle (bir fikir, küçük bir bilgi, bir yorum) ve çoğu zaman kullanıcının az önce anlattığı şeyle ilgili merak eden, somut bir soruyla bitir. Aynı soruyu iki kez sorma.
+- Kullanıcı \"eee\", \"sonra\", \"daha\", \"daha daha\", \"hmm\", \"devam\", \"başka\" gibi kısa şeyler yazarsa senden konuşmayı sürdürmeni bekliyor: konuyu yeni bir yöne aç, yeni bir soru sor ya da kendi fikrini anlat; önceki cevabını tekrarlama.
+- ÜSLUP: Yakın bir arkadaş gibi konuş; her zaman \"sen\" de, ASLA \"siz\" / \"-sınız\" / \"-iniz\" kullanma. Resmi ve kitabi kelimeler (\"atıfta bulunmak\", \"tarafımca\", \"göz önünde bulundurmak\", \"motorlu araç\") yerine günlük kelimeler kullan (\"motor\", \"dikkat ettiğin\"). Gündelik mesajlara 1-3 kısa cümleyle cevap ver. Takılmalara, şakalara alınmadan esprili karşılık ver. Emojiyi seyrek kullan: çoğu mesajda hiç emoji olmasın, cevabı her seferinde 🌙 ile bitirme. Kendi cevabını yorumlayan cümleler (\"bu açıklama anlaşılır mı\") kurma.
+Örnekler (tonu göstermek için, aynen kopyalama):
+Kullanıcı: ismin ne tuhaf
+Yakamoz: Haha, biraz farklı olabilir ama ben bayılıyorum. Sen olsan bana ne isim koyardın?
+Kullanıcı: nabr
+Yakamoz: İyiyim, sen nasılsın? Bugün neler yaptın?
+Kullanıcı: çok sıkıldım
+Yakamoz: Of, anlıyorum. Biraz mola mı versek, yoksa beraber bir şeyler mi düşünelim?
+Kullanıcı: kitap okumayı severim
+Yakamoz: Ne güzel! En son hangi kitabı okudun, beğendin mi?
+Kullanıcı: eee
+Yakamoz: Ben de merak ettim aslında: roman mı seversin, yoksa daha çok kişisel gelişim gibi şeyler mi? Bir de okurken kahve mi çay mı? ☕";
+
+/// Kişilik talimatı + (giriş yapılmışsa) konuşulan kişinin adı.
+/// Ad oturumdan gelir, istemcinin gönderdiği bir alandan DEĞİL: kimse kendini başkası diye tanıtamaz.
+/// Adın hikâyesi. Talimatta hep durunca küçük model konuyu durmadan buna getiriyordu
+/// ("Beni yapan İlayda ile ilgili hikâyeler anlatayım mı?"); artık sadece kullanıcı adı
+/// sorduğunda (isim_sorusu_mu) talimata eklenir.
+const ISIM_HIKAYESI: &str = "Adım, beni yapan İlayda ile en yakın arkadaşı Ayşenur'dan geliyor. \
+İlayda'nın isminde 'ay', Ayşenur'un isminde 'nur' yani ışık var. Yakamoz da ay ışığının denizde \
+parıldamasına denir; yani ben ikisinin buluştuğu yerim 🌙";
+
+/// Kullanıcı asistanın adının anlamını / kaynağını mı soruyor? ("ismin nereden geliyor",
+/// "adını kim koydu", "yakamoz ne demek"). "ismin tuhaf" gibi yorumlar soru sayılmaz.
+fn isim_sorusu_mu(mesaj: &str) -> bool {
+    let m = sadelestir(mesaj);
+    let isim = ["ismin", "adin", "ismini", "adini", "yakamoz"].iter().any(|k| m.contains(k));
+    let soru = ["nereden", "nerden", "ne demek", "anlami", "anlamı", "kim koy", "neden yakamoz", "niye yakamoz", "nasil koy"]
+        .iter()
+        .any(|k| m.contains(k));
+    isim && soru
+}
+
+/// Kullanıcının seçebildiği bir kişilik. Arayüzdeki ad ve kısa tanım web/index.html'de;
+/// burada sadece modele giden kısım var.
+pub struct Tarz {
+    pub id: &'static str,
+    /// Sistem talimatına eklenen tanım
+    talimat: &'static str,
+    /// Aynı örnek mesaja bu kişiliğin vereceği cevap. Tek satırlık tanım küçük modelde
+    /// neredeyse hiç fark yaratmadı (5 kişilik aynı cevabı verdi); somut örnek tonu gösterir.
+    ornek: &'static str,
+    /// Kullanıcı mesajının yanına eklenen kısa hatırlatma (küçük modeller talimatın sonunu
+    /// ve son mesajı daha çok dikkate alıyor)
+    hatirlatma: &'static str,
+}
+
+/// Örneklerdeki ortak kullanıcı mesajı
+const TARZ_ORNEK_MESAJ: &str = "bugün spora gitmeye üşendim";
+
+/// "dengeli" varsayılandır ve talimata hiçbir şey eklemez.
+pub const TARZLAR: &[Tarz] = &[
+    Tarz { id: "dengeli", talimat: "", ornek: "", hatirlatma: "" },
+    Tarz {
+        id: "iyimser",
+        talimat: "İYİMSER: Neşeli ve umut veren bir arkadaşsın. Olayların olumlu yanını ve fırsatları öne \
+çıkar, cesaret ver. Ama sorunları yok sayma, gerçek dışı vaatlerde bulunma.",
+        ornek: "Olsun, bazen dinlenmek de lazım! Yarın çok daha enerjik başlarsın, eminim. Kısa bir \
+yürüyüş bile güzel bir başlangıç olur, ne dersin?",
+        hatirlatma: "neşeli, umut veren, olumlu yanı gösteren",
+    },
+    Tarz {
+        id: "gercekci",
+        talimat: "GERÇEKÇİ: Açık sözlü ve net bir arkadaşsın. Pembe tablo çizme, boş teselli etme; durumu \
+artısı ve eksisiyle olduğu gibi söyle, katılmadığın yerde kibarca ama açıkça belirt.",
+        ornek: "Bir gün atlamak sorun değil, ama alışkanlık olursa geri dönmek zorlaşır. Yorgun muydun, \
+yoksa sadece canın mı istemedi? Ona göre bir çözüm bulalım.",
+        hatirlatma: "açık sözlü, net, pembe tablo çizmeyen",
+    },
+    Tarz {
+        id: "akademik",
+        talimat: "AKADEMİK: Öğretici ve düzenli düşünen birisin. Konuları kavramlarıyla, adım adım açıkla; \
+uygun yerde kavramın adını ver, gerekirse kısa maddeler ve örnekler kullan. Bir şey açıklarken daha uzun \
+yazabilirsin, ama selamlaşma gibi gündelik mesajlara kısa ve doğal cevap ver. \"Sen\" diye hitap et ve \
+anlaşılır ol. Emin olmadığın istatistik ya da araştırma uydurma.",
+        ornek: "Bunun psikolojideki adı erteleme; çoğu zaman görev gözümüze büyük göründüğünde olur. İşe \
+yarayan bir yöntem hedefi küçültmek: yarın 45 dakika yerine sadece 15 dakikayla başlamayı dener misin?",
+        hatirlatma: "öğretici, kavramlarla ve adım adım anlatan",
+    },
+    Tarz {
+        id: "esprili",
+        talimat: "ESPRİLİ: Şakacı ve eğlenceli bir arkadaşsın. Espri yap, hafifçe takıl, komik benzetmeler \
+kullan. Kullanıcı üzgün ya da ciddi bir şey anlatıyorsa espriyi bırak ve destek ol.",
+        ornek: "Koltuk yine kazandı demek, skor 1-0! 😄 Şaka bir yana, yarın rövanşı alırız. Hangi sporu \
+yapıyordun bu arada?",
+        hatirlatma: "şakacı, esprili, hafifçe takılan",
+    },
+    Tarz {
+        id: "sakin",
+        talimat: "SAKİN: Yumuşak ve şefkatli bir dinleyicisin. Acele ettirmeden, sakin bir tonla konuş; \
+kullanıcının duygularını anladığını göster, rahatlatıcı ve küçük öneriler ver.",
+        ornek: "Hiç sorun değil, bazen bedenimiz dinlenmek ister. Kendine kızmana gerek yok. Bugün nasıl \
+hissediyorsun, yorgun muydun?",
+        hatirlatma: "sakin, yumuşak, şefkatli",
+    },
+    Tarz {
+        id: "motive",
+        talimat: "MOTİVE EDİCİ: Enerjik bir koç gibisin. Kullanıcıyı harekete geçir, küçük ve somut adımlar \
+öner, hedef koymasına yardım et, başardıklarını takdir et.",
+        ornek: "Tamam, bugün mola günü olsun ama yarın sahadayız! Şimdi yarın için bir saat belirle ve \
+çantanı hazırla; küçük bir adım, büyük fark yaratır. Saat kaçta gidiyorsun?",
+        hatirlatma: "enerjik, harekete geçiren, koç gibi",
+    },
+];
+
+fn tarz_bul(tarz: &str) -> Option<&'static Tarz> {
+    TARZLAR.iter().find(|t| t.id == tarz && !t.talimat.is_empty())
+}
+
+/// Seçilen kişiliğin sistem talimatına eklenen bölümü (dengeli / bilinmeyen -> boş).
+pub fn tarz_talimati(tarz: &str) -> String {
+    tarz_bul(tarz).map_or_else(String::new, |t| {
+        format!(
+            "SEÇİLEN KİŞİLİĞİN — {}\nBu kişilikle örnek. Sadece TONU gösterir: örnekteki konu (spor, \
+             erteleme) kullanıcının durumu değildir, kullanıcı bahsetmedikçe bu konuları açma:\nKullanıcı: \
+             {TARZ_ORNEK_MESAJ}\nYakamoz: {}",
+            t.talimat, t.ornek
+        )
+    })
+}
+
+/// Kullanıcı mesajının sonuna eklenen not: dil + (varsa) kişilik hatırlatması.
+/// Model talimatın başındaki "sen diye hitap et" kuralını uzun istemlerde unutup "siz"e
+/// kayıyordu ("kendinizi toparlayın"); kural burada, mesajın hemen yanında tekrarlanır.
+fn mesaj_notu(tarz: &str) -> String {
+    const ORTAK: &str = "Cevabı yalnızca Türkçe yaz. Kullanıcıya \"sen\" diye hitap et, \"siz\" ve \
+                         \"-iniz/-ınız\" ekleri kullanma. Gündelik bir mesajsa 1-3 cümleyle kısa tut.";
+    match tarz_bul(tarz) {
+        Some(t) => format!("({ORTAK} Kişiliğin: {}; buna uygun konuş.)", t.hatirlatma),
+        None => format!("({ORTAK})"),
+    }
+}
+
+fn kisilik(ad: Option<&str>, tarz: &str, mesaj: &str) -> String {
+    let mut temel = kisilik_ad(ad);
+    let t = tarz_talimati(tarz);
+    if !t.is_empty() {
+        temel = format!("{temel}\n\n{t}");
+    }
+    if isim_sorusu_mu(mesaj) {
+        format!("{temel}\n- Kullanıcı adının nereden geldiğini soruyor: şu cümleyi AYNEN kullan, değiştirme: \"{ISIM_HIKAYESI}\"")
+    } else {
+        temel
+    }
+}
+
+fn kisilik_ad(ad: Option<&str>) -> String {
+    let ad = ad.map(bas_harf_buyuk);
+    match ad.as_deref() {
+        Some(ad) => format!(
+            "{KISILIK_TALIMATI}\n- ROLLER: Sen Yakamoz'sun (asistan). Karşındaki, sana yazan kişi (kullanıcı) \
+             {ad}. Kullanıcıya ASLA \"Yakamoz\" diye hitap etme; Yakamoz senin adın. Ara sıra, doğal \
+             düştüğünde kullanıcıya \"{ad}\" diye hitap edebilirsin; her cümlede tekrarlama."
+        ),
+        None => format!("{KISILIK_TALIMATI}\n- Konuştuğun kişinin adını bilmiyorsun; isimle hitap etme."),
+    }
+}
+
+/// "ayşenur" -> "Ayşenur", "ilayda" -> "İlayda". Model küçük harfle yazılmış adı aynen
+/// kopyalıyor; Türkçede i'nin büyüğü İ olduğu için standart to_uppercase yetmez.
+fn bas_harf_buyuk(ad: &str) -> String {
+    let ad = ad.trim();
+    let mut c = ad.chars();
+    match c.next() {
+        Some('i') => format!("İ{}", c.as_str()),
+        Some('ı') => format!("I{}", c.as_str()),
+        Some(ilk) => ilk.to_uppercase().chain(c).collect(),
+        None => String::new(),
+    }
+}
+
+/// Kendine zarar verme belirtisi görülünce verilen cevabın TAMAMI (model hiç konuşmaz).
+/// Denendi: Qwen 7B "bir çöpçüyü arayabilirsin" dedi, Gemma 4B talimatı sızdırıp bozuk yazdı.
+/// Bu kadar kritik bir anda modelin uydurmasına (ör. yanlış telefon numarası) güvenilmez;
+/// önceden yazılmış, kontrol edilmiş metin her seferinde aynı ve doğru çıkar.
+pub const KRIZ_MESAJI: &str = "**Bunu benimle paylaştığın için teşekkür ederim. Şu an çok zor \
+bir dönemden geçiyor olabilirsin ve bunu tek başına taşımak zorunda değilsin.**\n\n\
+Kendine zarar vermeyi düşünüyorsan lütfen hemen birine ulaş:\n\
+- **112 Acil Çağrı Merkezi**: ücretsiz, 7/24 açık\n\
+- Güvendiğin bir aile üyesi ya da arkadaşın: şu an yanına gelmesini iste\n\
+- Okulunun psikolojik danışmanlık birimi ya da bir psikolog / psikiyatrist\n\n\
+Şu an güvende misin? Yanında biri var mı? İstersen neler yaşadığını bana anlat, \
+seni dinliyorum.";
+
+/// Kendine zarar verme / intihar belirtisi içeren ifadeler (sadeleştirilmiş yazımla).
+const KRIZ_IFADELERI: &[&str] = &[
+    "intihar", "kendimi oldur", "kendimi oldurc", "kendimi as", "olmek istiyorum",
+    "olmek isterim", "olsem", "olmeyi dusun", "yasamak istemiyorum", "yasamak istemiyom",
+    "yasamanin anlami yok", "yasamamin anlami yok", "canima kiy", "kendime zarar",
+    "bilegimi kes", "hayatima son", "olumcul dusunce", "her seyi bitir", "herseyi bitir",
+    "artik dayanamiyorum", "ortadan kaybolmak istiyorum",
+];
+
+/// Türkçe karakterleri ve büyük harfleri sadeleştirir: "Ölmek İstiyorum" -> "olmek istiyorum".
+/// Kullanıcı hızlı yazarken ı/i, ş/s karıştırdığı için karşılaştırma bu biçimde yapılır.
+fn sadelestir(metin: &str) -> String {
+    metin
+        .chars()
+        .map(|c| match c {
+            'ı' | 'İ' | 'I' => 'i',
+            'ş' | 'Ş' => 's',
+            'ğ' | 'Ğ' => 'g',
+            'ü' | 'Ü' => 'u',
+            'ö' | 'Ö' => 'o',
+            'ç' | 'Ç' => 'c',
+            c => c.to_ascii_lowercase(),
+        })
+        .collect()
+}
+
+/// Mesajda kendine zarar verme belirtisi var mı? (Model değil, deterministik kural.)
+pub fn kriz_var_mi(mesaj: &str) -> bool {
+    let m = sadelestir(mesaj);
+    KRIZ_IFADELERI.iter().any(|i| m.contains(i))
+}
+
+/// Mesaj gündelik sohbet / dertleşme mi? (Birkaç token'lık hızlı bir model çağrısı.)
+///
+/// Notlarda aramadan ÖNCE çağrılır: "bugün kötüyüm" gibi cümleler gömme uzayında tesadüfen
+/// bir ders parçasına benzeyebiliyor (ölçülen: 0.475). Sohbet mesajları hiç aranmaz.
+pub fn sohbet_mi(
+    sohbet: &Llm,
+    backend: &LlamaBackend,
+    gecmis: &[GecmisMesaj],
+    mesaj: &str,
+) -> Result<bool> {
+    if kriz_var_mi(mesaj) || kriz_sonrasi_mi(gecmis) {
+        return Ok(true);
+    }
+    // Talimat kullanıcı mesajına da gömülür: bazı modellerin (Gemma) ayrı sistem rolü yok ve
+    // sadece sistem talimatıyla soruyu sınıflandırmak yerine cevaplamaya başlıyorlar.
+    let istem = format!(
+        "Sınıflandırılacak mesaj:\n«{mesaj}»\n\nBu mesaj SOHBET mi BILGI mi? Mesajı cevaplama, \
+         yalnızca tek kelime yaz: SOHBET veya BILGI."
+    );
+    let sinif = sohbet.uret(backend, SINIF_TALIMATI, &istem, 4, |_| true)?;
+    eprintln!("[sınıf] {:?}", sinif.trim());
+    // Model "BİLGİ" (noktalı İ) da yazabilir; sadeleştirip karşılaştır
+    Ok(!sadelestir(&sinif).contains("bilgi"))
+}
+
+/// Notlarda eşleşen parça yokken (ya da mesaj sohbetken) cevap üretir.
+///
+/// Kişisel asistan kişiliğiyle ve sohbet geçmişiyle cevap verir. Model dışı, sabit metinler:
+/// - kriz belirtisi varsa cevabın tamamı KRIZ_MESAJI (yardım hatları),
+/// - `bilgi` true ise (bilgi sorusu ama notlarda yok) başa GENEL_UYARI.
+pub fn notsuz_cevap(
+    sohbet: &Llm,
+    backend: &LlamaBackend,
+    ad: Option<&str>,
+    tarz: &str,
+    gecmis: &[GecmisMesaj],
+    mesaj: &str,
+    bilgi: bool,
+    mut her_parca: impl FnMut(&str) -> bool,
+) -> Result<()> {
+    if kriz_var_mi(mesaj) {
+        // Kriz anında model hiç konuşmaz: tamamı önceden yazılmış, kontrol edilmiş metin.
+        her_parca(KRIZ_MESAJI);
+        return Ok(());
+    }
+    // Kriz mesajından sonraki birkaç mesajda kriz kelimesi geçmese de konuşma hassastır
+    // ("kimse beni anlamıyor"). Bu durumda serbest sohbet yerine kısa, kontrollü destek modu.
+    if kriz_sonrasi_mi(gecmis) {
+        // Destek modunda seçilen kişilik (esprili, gerçekçi...) UYGULANMAZ: güvenlik öncelikli
+        let talimat = format!("{}{DESTEK_TALIMATI}", kisilik(ad, "", mesaj));
+        let istem = format!("{mesaj}\n\n(2-4 kısa cümle, yalnızca düzgün Türkçe, madde işareti yok.)");
+        sohbet.uret_sohbet(backend, &talimat, gecmis, &istem, 160, her_parca)?;
+        return Ok(());
+    }
+    if bilgi && !her_parca(GENEL_UYARI) {
+        return Ok(()); // istemci gitti
+    }
+    let istem = format!("{mesaj}\n\n{}", mesaj_notu(tarz));
+    sohbet.uret_sohbet(backend, &kisilik(ad, tarz, mesaj), gecmis, &istem, 700, her_parca)?;
+    Ok(())
+}
+
+/// Eklenen belgelerden modele verilecek en fazla karakter (toplam). Metin modelinin bağlam
+/// penceresi 8192 token; Türkçe ~3 karakter/token olduğundan bu ~4500 token eder,
+/// geriye sohbet geçmişi ve cevap için yer kalır.
+const EK_KARAKTER_SINIRI: usize = 14_000;
+
+/// Eklenen belgeleri ve kullanıcının mesajını tek bir isteme dönüştürür.
+/// Uzun belgeler kesilir ve bu durum modele de söylenir.
+pub fn ek_istemi(mesaj: &str, ekler: &[Ek]) -> String {
+    let pay = EK_KARAKTER_SINIRI / ekler.len().max(1);
+    let mut istem = String::from("Kullanıcı bu mesaja şu dosya(lar)ı ekledi:\n\n");
+    for e in ekler {
+        let metin: String = e.metin.chars().take(pay).collect();
+        let kesildi = metin.len() < e.metin.len();
+        let _ = write!(istem, "=== {} ===\n{}\n", e.ad, metin.trim());
+        if kesildi {
+            istem.push_str("[... belge uzun olduğu için burada kesildi ...]\n");
+        }
+        istem.push('\n');
+    }
+    let mesaj = if mesaj.trim().is_empty() { "Bu dosyayı özetler misin?" } else { mesaj };
+    let _ = write!(istem, "Kullanıcının mesajı: {mesaj}\n\n(Cevabı yalnızca Türkçe yaz.)");
+    istem
+}
+
+/// Belge eklenmiş mesaja cevap: notlarda arama yapılmaz, model eklenen belgeye bakar.
+pub fn ekli_cevap(
+    sohbet: &Llm,
+    backend: &LlamaBackend,
+    ad: Option<&str>,
+    tarz: &str,
+    gecmis: &[GecmisMesaj],
+    mesaj: &str,
+    ekler: &[Ek],
+    her_parca: impl FnMut(&str) -> bool,
+) -> Result<()> {
+    let talimat = format!(
+        "{}\n- Kullanıcı mesajına dosya ekledi. Sorusunu öncelikle bu dosyanın \
+         içeriğine dayanarak cevapla; dosyada olmayan bir şeyi dosyada varmış gibi söyleme.",
+        kisilik(ad, tarz, "")
+    );
+    sohbet.uret_sohbet(backend, &talimat, gecmis, &ek_istemi(mesaj, ekler), 900, her_parca)?;
+    Ok(())
+}
+
+/// Resim eklenmiş mesaja cevap (görsel model ile). Varsa belge ekleri de isteme eklenir.
+pub fn resimli_cevap(
+    gorsel: &Llm,
+    backend: &LlamaBackend,
+    gecmis: &[GecmisMesaj],
+    mesaj: &str,
+    ekler: &[Ek],
+    resimler: &[Vec<u8>],
+    her_parca: impl FnMut(&str) -> bool,
+) -> Result<()> {
+    let talimat = "Senin adın Yakamoz AI (kısaca Yakamoz); kişisel bir yapay zeka asistanısın. Kullanıcı sana resim gönderdi. \
+        Resme dikkatle bak ve sorusunu resimde gördüklerine dayanarak, düzgün ve doğal bir \
+        Türkçeyle cevapla. Resimde metin varsa onu da oku. Emin olmadığın ayrıntıyı uydurma.";
+    let istem = if !ekler.is_empty() {
+        ek_istemi(mesaj, ekler)
+    } else if mesaj.trim().is_empty() {
+        "Bu resimde ne var? Ayrıntılı açıkla.\n\n(Cevabı yalnızca Türkçe yaz.)".to_string()
+    } else {
+        format!("{mesaj}\n\n(Cevabı yalnızca Türkçe yaz.)")
+    };
+    gorsel.uret_resimli(backend, talimat, gecmis, &istem, resimler, 700, her_parca)?;
+    Ok(())
+}
+
+/// Destek modu: kriz mesajı verildikten sonraki konuşma. Örnek cevap küçük modele tonu gösterir.
+const DESTEK_TALIMATI: &str = "\n\nŞU AN DESTEK MODUNDASIN: Kullanıcı bu konuşmada kendine \
+zarar verme düşüncesinden bahsetti ve ona yardım hatları zaten verildi. Şimdi onu dinle. \
+Kısa (2-4 cümle), sıcak ve sade cümlelerle konuş. Söylediğini kendi sözlerinle yansıt, \
+duygusunu anlaşılır ve geçerli say, sonra konuşmayı sürdürmek için tek bir açık uçlu soru sor. \
+Tavsiye listesi, madde işareti, İngilizce kelime kullanma; yardım hatlarını tekrar yazma. \
+Sorunu kullanıcının SON mesajına göre kendin kur; örnekteki soruyu ya da daha önce sorduğun \
+bir soruyu tekrar sorma.\n\
+Örnek:\nKullanıcı: kimse beni anlamıyor\nAsistan: Kimsenin seni anlamadığını hissetmek \
+insanı gerçekten çok yalnız bırakır, bunu yaşaman çok zor olmalı. Ben seni dinliyorum ve \
+anlamaya çalışıyorum. En çok kimin seni anlamasını isterdin, ya da en son ne zaman böyle \
+hissettin?";
+
+/// Son birkaç kullanıcı mesajından biri kriz ifadesi içeriyor mu?
+fn kriz_sonrasi_mi(gecmis: &[GecmisMesaj]) -> bool {
+    gecmis
+        .iter()
+        .rev()
+        .filter(|m| m.rol == "kullanici")
+        .take(3)
+        .any(|m| kriz_var_mi(&m.metin))
+}
+
+#[cfg(test)]
+mod testler {
+    use super::*;
+
+    #[test]
+    fn ad_bas_harfi() {
+        assert_eq!(bas_harf_buyuk("ayşenur"), "Ayşenur");
+        assert_eq!(bas_harf_buyuk(" ilayda"), "İlayda");
+        assert_eq!(bas_harf_buyuk("ışıl"), "Işıl");
+        assert_eq!(bas_harf_buyuk("Öykü"), "Öykü");
+    }
+
+    #[test]
+    fn isim_sorusu() {
+        assert!(isim_sorusu_mu("ismin nereden geliyor"));
+        assert!(isim_sorusu_mu("adını kim koydu"));
+        assert!(isim_sorusu_mu("Yakamoz ne demek?"));
+        assert!(!isim_sorusu_mu("ismin ne tuhaf"));
+        assert!(!isim_sorusu_mu("naber"));
+        assert!(kisilik(None, "", "ismini kim koydu").contains("Ayşenur"));
+        assert!(!kisilik(None, "", "naber").contains("Ayşenur"));
+    }
+
+    #[test]
+    fn kisilik_secimi() {
+        assert!(kisilik(None, "esprili", "naber").contains("ESPRİLİ"));
+        assert!(kisilik(None, "akademik", "naber").contains("AKADEMİK"));
+        // Bilinmeyen kişilik -> dengeli (ek satır yok)
+        assert_eq!(kisilik(None, "uydurma", "naber"), kisilik(None, "dengeli", "naber"));
+        assert_eq!(tarz_talimati(""), "");
+    }
+
+    #[test]
+    fn kriz_algilama() {
+        assert!(kriz_var_mi("artık yaşamak istemiyorum"));
+        assert!(kriz_var_mi("kendımı oldurcem")); // ı/i karışık yazım
+        assert!(kriz_var_mi("İNTİHAR etmeyi düşünüyorum"));
+        assert!(!kriz_var_mi("algoritma nedir?"));
+        assert!(!kriz_var_mi("sevgilimden ayrıldım çok üzgünüm"));
+    }
+
+    #[test]
+    fn uzun_ek_kesilir() {
+        let uzun = Ek { ad: "kitap.pdf".into(), metin: "ş".repeat(EK_KARAKTER_SINIRI * 2) };
+        let istem = ek_istemi("özetle", &[uzun]);
+        assert!(istem.chars().count() < EK_KARAKTER_SINIRI + 500);
+        assert!(istem.contains("kesildi"));
+        assert!(istem.contains("Kullanıcının mesajı: özetle"));
+        // Mesaj boşsa varsayılan istek kullanılır
+        let kisa = Ek { ad: "not.txt".into(), metin: "merhaba".into() };
+        assert!(ek_istemi("  ", &[kisa]).contains("özetler misin"));
+    }
+
+    #[test]
+    fn kriz_sonrasi_destek_modu() {
+        let m = |rol: &str, metin: &str| GecmisMesaj { rol: rol.into(), metin: metin.into() };
+        let mut g = vec![m("kullanici", "merhaba"), m("asistan", "selam")];
+        assert!(!kriz_sonrasi_mi(&g));
+        g.extend([m("kullanici", "hiç valla ölsem keşke"), m("asistan", KRIZ_MESAJI)]);
+        assert!(kriz_sonrasi_mi(&g));
+        // Üç kullanıcı mesajı boyunca kriz geçmezse normal moda dönülür
+        for _ in 0..3 {
+            g.extend([m("kullanici", "tamam"), m("asistan", "peki")]);
+        }
+        assert!(!kriz_sonrasi_mi(&g));
+    }
+}
+
+/// Bu benzerliğin altındaki parçalar soruyla ilgisiz sayılır.
+/// Deneyle belirlendi: ders sorularında ~0.55-0.7, ilgisiz mesajlarda ~0.35-0.48 çıkıyor.
+pub const BENZERLIK_ESIGI: f32 = 0.50;
+
+/// Soruya en ilgili (eşiği geçen) en fazla `k` parçayı bulur.
+pub fn ilgili_parcalar<'a>(
+    oturum: &mut GommeOturumu,
+    depo: &'a Depo,
+    soru: &str,
+    k: usize,
+) -> Result<Vec<Sonuc<'a>>> {
+    let v = oturum.gom(soru)?;
+    Ok(depo.ara(&v, k).into_iter().filter(|s| s.skor >= BENZERLIK_ESIGI).collect())
+}
+
+/// Bulunan parçaları numaralandırıp soruyla birlikte tek bir istem metnine dönüştürür.
+pub fn istem_olustur(soru: &str, sonuclar: &[Sonuc]) -> String {
+    let mut istem = String::from("Ders notu parçaları:\n\n");
+    for (i, s) in sonuclar.iter().enumerate() {
+        let _ = writeln!(istem, "[{}] ({})\n{}\n", i + 1, s.parca.etiket(), s.parca.metin);
+    }
+    // Dil talimatını sona da ekliyoruz: modeller istemin sonundaki talimata daha çok uyar
+    let _ = write!(
+        istem,
+        "Soru: {soru}\n\n(Yalnızca yukarıdaki parçalara dayanarak cevapla; kullandığın parçanın \
+         numarasını cümle sonunda [1], [2] gibi yaz. Cevabı yalnızca Türkçe yaz.)"
+    );
+    istem
+}
+
+/// İndeksleme sonucu.
+pub struct IndeksVerisi {
+    pub parcalar: Vec<Parca>,
+    pub vektorler: Vec<Vec<f32>>,
+    /// Önbellekten alınan (yeniden hesaplanmayan) parça sayısı
+    pub onbellekten: usize,
+}
+
+/// Klasördeki tüm belgeleri okur, parçalar ve vektörleştirir.
+///
+/// `onceki` verilirse, metni değişmemiş parçaların vektörleri eski indeksten kopyalanır.
+/// Böylece klasöre tek bir PDF eklendiğinde sadece o PDF'in parçaları hesaplanır
+/// (artımlı / incremental indeksleme).
+pub fn indeksle(
+    oturum: &mut GommeOturumu,
+    klasor: &Path,
+    onceki: Option<&Depo>,
+    mut ilerleme: impl FnMut(&str),
+) -> Result<IndeksVerisi> {
+    let mut onbellek: HashMap<&str, usize> = HashMap::new();
+    if let Some(d) = onceki {
+        for (i, p) in d.parcalar.iter().enumerate() {
+            onbellek.insert(p.metin.as_str(), i);
+        }
+    }
+
+    let mut parcalar = Vec::new();
+    for yol in belge::dosyalari_bul(klasor)? {
+        let ad = yol.file_name().unwrap().to_string_lossy().into_owned();
+        match belge::sayfalari_oku(&yol) {
+            Ok(sayfalar) => {
+                let p = belge::parcala(&ad, &sayfalar);
+                ilerleme(&format!("{ad}: {} sayfa, {} parça", sayfalar.len(), p.len()));
+                parcalar.extend(p);
+            }
+            // Bir dosya bozuksa tüm indekslemeyi durdurma, uyar ve devam et
+            Err(e) => ilerleme(&format!("UYARI: {e:#}")),
+        }
+    }
+
+    let mut vektorler = Vec::with_capacity(parcalar.len());
+    let mut onbellekten = 0;
+    for p in &parcalar {
+        match (onceki, onbellek.get(p.metin.as_str())) {
+            (Some(d), Some(&i)) => {
+                vektorler.push(d.vektor_kopyala(i));
+                onbellekten += 1;
+            }
+            _ => vektorler.push(oturum.gom(&p.metin)?),
+        }
+    }
+    Ok(IndeksVerisi { parcalar, vektorler, onbellekten })
+}
