@@ -10,6 +10,7 @@
 
 mod belge;
 mod depo;
+mod dosya;
 mod gomme;
 mod hesap;
 mod http;
@@ -97,6 +98,15 @@ enum Komut {
         sorgu: String,
         #[arg(short, default_value_t = 5)]
         k: usize,
+        /// BM25 ve vektör sıralamasını RRF ile birleştirir (deneysel)
+        #[arg(long)]
+        hibrit: bool,
+        /// İsteğe bağlı asgari cosine similarity
+        #[arg(long, allow_hyphen_values = true)]
+        esik: Option<f32>,
+        /// Sonuçları JSON olarak stdout'a yazar
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -136,7 +146,7 @@ fn main() -> Result<()> {
             let gommeci = gomme::Gommeci::yukle(&backend, &cli.gomme_model)?;
             let mut oturum = gommeci.oturum(&backend)?;
             let onceki = depo::Depo::ac(&cli.indeks).ok();
-            let veri = rag::indeksle(&mut oturum, &cli.notlar, onceki.as_ref(), |m| eprintln!("  {m}"))?;
+            let veri = rag::indeksle(&mut oturum, &cli.notlar, onceki.as_ref().filter(|d| d.boyut == gommeci.boyut()), |m| eprintln!("  {m}"))?;
             drop(onceki); // mmap'i kapat ki dosyanın üzerine yazabilelim
             depo::kaydet(&cli.indeks, gommeci.boyut(), &veri.vektorler, &veri.parcalar)?;
             eprintln!(
@@ -148,13 +158,27 @@ fn main() -> Result<()> {
             Ok(())
         }
 
-        Komut::Ara { sorgu, k } => {
+        Komut::Ara { sorgu, k, hibrit, esik, json } => {
             let backend = llm::motoru_baslat()?;
             let gommeci = gomme::Gommeci::yukle(&backend, &cli.gomme_model)?;
             let depo = depo::Depo::ac(&cli.indeks)?;
             let t = Instant::now();
             let v = gommeci.oturum(&backend)?.gom(&sorgu)?;
-            let sonuclar = depo.ara(&v, k);
+            anyhow::ensure!(v.len() == depo.boyut, "embedding boyutu indeksle uyuşmuyor");
+            anyhow::ensure!(esik.is_none_or(|e| (-1.0..=1.0).contains(&e)), "eşik -1 ile 1 arasında olmalı");
+            let sonuclar = if hibrit {
+                rag::hibrit_ara(&depo, &v, &sorgu, k, esik)
+            } else {
+                depo.ara(&v, k).into_iter().filter(|s| esik.is_none_or(|e| s.skor >= e)).collect()
+            };
+            if json {
+                let liste: Vec<_> = sonuclar.iter().map(|s| serde_json::json!({
+                    "kaynak": s.parca.kaynak, "sayfa_bas": s.parca.sayfa_bas,
+                    "sayfa_son": s.parca.sayfa_son, "cosine": s.skor,
+                })).collect();
+                println!("{}", serde_json::to_string(&liste)?);
+                return Ok(());
+            }
             eprintln!("({} parça içinde {:.0} ms)\n", depo.adet, t.elapsed().as_secs_f64() * 1000.0);
             for s in sonuclar {
                 let onizleme: String = s.parca.metin.chars().take(200).collect();

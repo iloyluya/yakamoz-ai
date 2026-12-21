@@ -77,3 +77,11 @@ ders_asistani indeksle            # notları yeniden indeksler
 ## Not
 
 Windows'ta kullanıcı klasörünün adında Türkçe karakter (İ, ş) olduğunda Visual Studio C++ derleyicisi hata veriyor. Bu yüzden derleme çıktısı `C:\dev\ders-target` klasörüne, Rust kütüphaneleri de `C:\dev\cargo-home` klasörüne yönlendirildi. Ayar [.cargo/config.toml](.cargo/config.toml) dosyasında.
+
+## Teknik belgeler ve denetim
+
+[Mimari](docs/ARCHITECTURE.md) · [Başlangıç denetimi](docs/TECHNICAL_AUDIT.md) · [Güvenlik](docs/SECURITY.md) · [Testler](docs/TEST_REPORT.md) · [Benchmark](docs/BENCHMARKS.md) · [RAG değerlendirmesi](docs/RAG_EVALUATION.md) · [Nihai rapor](docs/FINAL_ENGINEERING_REPORT.md)
+
+Windows GPU derlemesi ASCII Cargo dizinini ve kurulu CUDA Toolkit'i kullanır. CPU için derle.ps1 -Cpu yeterlidir. Sunucu sabit portlu loopback üzerinde çalışır. Kişisel sohbetler hesaba bağlıdır. Ders notları ortak korpustur. Yeni indeksler snapshot.davx biçiminde yazılır. vektorler.bin ve parcalar.json çiftinin okuma desteği sürer.
+
+Deneysel arama örneği: ders_asistani.exe ara "TCP bayt akışı" --hibrit --esik 0.50 --json

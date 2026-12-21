@@ -32,6 +32,8 @@ struct Yolculuk {
     token: u64,
     uretim_baslangic: Option<Instant>,
     sure_ms: Option<u64>,
+    kuyruk_ms: Option<u64>,
+    ilk_parca_ms: Option<u64>,
 }
 
 #[derive(Clone, Serialize)]
@@ -58,6 +60,10 @@ pub struct ModelDurumu {
 pub struct Gozlem {
     yolculuklar: Mutex<VecDeque<Yolculuk>>,
     sira: AtomicU64,
+    basarili: AtomicU64,
+    basarisiz: AtomicU64,
+    iptal: AtomicU64,
+    gecikmeler: Mutex<VecDeque<u64>>,
     /// Servis açıldığından beri üretilen toplam token (hız = fark / süre)
     pub token_toplam: AtomicU64,
     model: Mutex<ModelDurumu>,
@@ -80,6 +86,10 @@ impl Default for Gozlem {
         Self {
             yolculuklar: Mutex::new(VecDeque::new()),
             sira: AtomicU64::new(0),
+            basarili: AtomicU64::new(0),
+            basarisiz: AtomicU64::new(0),
+            iptal: AtomicU64::new(0),
+            gecikmeler: Mutex::new(VecDeque::new()),
             token_toplam: AtomicU64::new(0),
             model: Mutex::new(ModelDurumu::default()),
             isci_yolculuk: AtomicU64::new(0),
@@ -111,6 +121,8 @@ impl Gozlem {
             token: 0,
             uretim_baslangic: None,
             sure_ms: None,
+            kuyruk_ms: None,
+            ilk_parca_ms: None,
         };
         if let Ok(mut v) = self.yolculuklar.lock() {
             v.push_back(y);
@@ -143,6 +155,7 @@ impl Gozlem {
         self.duzenle(no, |y| {
             y.durum = "isleniyor";
             let bekleme = y.baslangic.elapsed().as_millis() as u64;
+            y.kuyruk_ms = Some(bekleme);
             y.adimlar.push(Adim { ms: bekleme, ad: "İşçi aldı".into(), detay: format!("{bekleme} ms kuyrukta bekledi") });
         });
     }
@@ -164,7 +177,13 @@ impl Gozlem {
         self.token_toplam.fetch_add(1, SeqCst);
         self.duzenle(no, |y| {
             y.token += 1;
-            y.uretim_baslangic.get_or_insert_with(Instant::now);
+            if y.uretim_baslangic.is_none() {
+                let simdi = Instant::now();
+                let ms = simdi.duration_since(y.baslangic).as_millis() as u64;
+                y.uretim_baslangic = Some(simdi);
+                y.ilk_parca_ms = Some(ms);
+                y.adimlar.push(Adim { ms, ad: "İlk akış parçası".into(), detay: String::new() });
+            }
         });
     }
 
@@ -173,12 +192,27 @@ impl Gozlem {
         self.isci_yolculuk.load(SeqCst)
     }
 
+    pub fn iptal_et(&self, no: u64) {
+        self.iptal.fetch_add(1, SeqCst);
+        self.sonlandir(no, Some("istek iptal edildi".into()), "iptal");
+    }
+
     pub fn bitir(&self, no: u64, hata: Option<String>) {
-        self.isci_yolculuk.store(0, SeqCst);
+        let (sayac, durum) = if hata.is_some() { (&self.basarisiz, "hata") } else { (&self.basarili, "bitti") };
+        sayac.fetch_add(1, SeqCst);
+        self.sonlandir(no, hata, durum);
+    }
+
+    fn sonlandir(&self, no: u64, hata: Option<String>, durum: &'static str) {
+        let _ = self.isci_yolculuk.compare_exchange(no, 0, SeqCst, SeqCst);
         self.duzenle(no, |y| {
             let ms = y.baslangic.elapsed().as_millis() as u64;
             y.sure_ms = Some(ms);
-            y.durum = if hata.is_some() { "hata" } else { "bitti" };
+            y.durum = durum;
+            if durum == "bitti" && let Ok(mut gecikme) = self.gecikmeler.lock() {
+                if gecikme.len() >= 256 { gecikme.pop_front(); }
+                gecikme.push_back(ms);
+            }
             let detay = match (&hata, y.uretim_baslangic) {
                 (Some(h), _) => kisalt(h, 80),
                 (None, Some(t)) if y.token > 0 => {
@@ -187,7 +221,7 @@ impl Gozlem {
                 }
                 _ => "sabit metin (model çalışmadı)".into(),
             };
-            y.adimlar.push(Adim { ms, ad: if hata.is_some() { "Hata".into() } else { "Bitti".into() }, detay });
+            y.adimlar.push(Adim { ms, ad: match durum { "iptal" => "İptal", "hata" => "Hata", _ => "Bitti" }.into(), detay });
         });
     }
 
@@ -196,6 +230,14 @@ impl Gozlem {
             m.tur = tur.into();
             m.dosya = dosya.into();
             m.yukleniyor = true;
+        }
+    }
+
+    pub fn model_yukleme_hatasi(&self) {
+        if let Ok(mut m) = self.model.lock() {
+            m.yukleniyor = false;
+            m.tur.clear();
+            m.dosya.clear();
         }
     }
 
@@ -242,12 +284,26 @@ impl Gozlem {
                     "durum": y.durum,
                     "adimlar": y.adimlar,
                     "token": y.token,
+                    "ilk_parca_ms": y.ilk_parca_ms,
+                    "kuyruk_ms": y.kuyruk_ms,
                     "gecen_ms": y.sure_ms.unwrap_or_else(|| y.baslangic.elapsed().as_millis() as u64),
                 })
             })
             .collect();
+        let mut gecikmeler = self.gecikmeler.lock().map(|m| m.iter().copied().collect::<Vec<_>>()).unwrap_or_default();
+        gecikmeler.sort_unstable();
+        let yuzdelik = |p: usize| gecikmeler.get((gecikmeler.len() * p).div_ceil(100).saturating_sub(1)).copied();
         serde_json::json!({
             "genel": genel,
+            "istekler": {
+                "basarili": self.basarili.load(SeqCst),
+                "basarisiz": self.basarisiz.load(SeqCst),
+                "iptal": self.iptal.load(SeqCst),
+                "ornek": gecikmeler.len(),
+                "p50_ms": yuzdelik(50),
+                "p95_ms": yuzdelik(95),
+                "p99_ms": yuzdelik(99),
+            },
             "gpu": self.gpu(),
             "model": self.model.lock().map(|m| m.clone()).unwrap_or_default(),
             "token_toplam": self.token_toplam.load(SeqCst),

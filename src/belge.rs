@@ -15,7 +15,7 @@ const PARCA_BOYU: usize = 900;
 const ORTUSME: usize = 150;
 
 /// Arama sonucunda kaynak göstermek için parçanın nereden geldiği bilgisiyle saklanır.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Parca {
     pub kaynak: String,
     pub sayfa_bas: u32,
@@ -42,16 +42,30 @@ pub fn dosyalari_bul(klasor: &Path) -> Result<Vec<PathBuf>> {
         for g in std::fs::read_dir(&dizin)
             .with_context(|| format!("klasör okunamadı: {}", dizin.display()))?
         {
-            let yol = g?.path();
-            if yol.is_dir() {
+            let g = g?;
+            let meta = std::fs::symlink_metadata(g.path())?;
+            if baglanti_mi(&meta) { continue; }
+            let yol = g.path();
+            if meta.is_dir() {
                 yigin.push(yol);
-            } else if desteklenir_mi(&yol) {
+            } else if meta.is_file() && desteklenir_mi(&yol) {
                 sonuc.push(yol);
             }
         }
     }
     sonuc.sort();
     Ok(sonuc)
+}
+
+pub(crate) fn baglanti_mi(meta: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const REPARSE_POINT: u32 = 0x400;
+        meta.file_attributes() & REPARSE_POINT != 0
+    }
+    #[cfg(not(windows))]
+    meta.file_type().is_symlink()
 }
 
 pub fn desteklenir_mi(yol: &Path) -> bool {

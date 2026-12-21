@@ -1,0 +1,20 @@
+﻿{
+  "sentetik": true,
+  "sorular": [
+    {
+      "id": "tcp-01",
+      "soru": "TCP, bir süreçten diğerine gelen baytları nasıl teslim eder?",
+      "ilgili": [{"kaynak": "tcp.txt", "sayfa": 1}]
+    },
+    {
+      "id": "mutex-01",
+      "soru": "Mutex ile korunan kritik bölgede aynı anda kaç iş parçacığı çalışır?",
+      "ilgili": [{"kaynak": "mutex.txt", "sayfa": 1}]
+    },
+    {
+      "id": "cekilme-01",
+      "soru": "İstanbul Boğazı'nın oluşumuna hangi jeolojik süreç yol açmıştır?",
+      "ilgili": []
+    }
+  ]
+}

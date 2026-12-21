@@ -27,7 +27,7 @@
 //! - HttpOnly: sayfadaki JavaScript çerezi okuyamaz (XSS ile çalınamaz)
 //! - SameSite=Strict: başka bir siteden tetiklenen isteklere çerez eklenmez (CSRF koruması)
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
 
@@ -68,10 +68,10 @@ struct HesapGovdesi {
 }
 
 pub fn isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
-    let mut okuyucu = BufReader::new(baglanti.try_clone()?);
+    let mut okuyucu = BufReader::new(crate::servis::SureliOkuyucu::yeni(baglanti.try_clone()?));
     let mut yazici = baglanti;
 
-    let istek = match istek_oku(&mut okuyucu) {
+    let istek = match istek_oku(&mut okuyucu, yazici.local_addr()?.port()) {
         Ok(i) => i,
         Err(e) => return cevap(&mut yazici, 400, "text/plain; charset=utf-8", format!("Hatalı istek: {e}").as_bytes()),
     };
@@ -123,6 +123,9 @@ pub fn isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
             Ok((ad, metin)) => json_cevap(&mut yazici, 200, &serde_json::json!({ "tamam": true, "ad": ad, "metin": metin })),
             Err(e) => json_cevap(&mut yazici, 400, &serde_json::json!({ "tamam": false, "hata": format!("{e:#}") })),
         },
+        ("POST", "/api/yukle") if !kimlik.yonetici => {
+            json_cevap(&mut yazici, 403, &serde_json::json!({ "hata": "ortak notlara yalnızca yönetici yazabilir" }))
+        }
         ("POST", "/api/yukle") => match belge_kaydet(&p.ayarlar.notlar, &istek.sorgu, &istek.govde) {
             Ok(ad) => json_cevap(&mut yazici, 200, &serde_json::json!({ "tamam": true, "ad": ad })),
             Err(e) => json_cevap(&mut yazici, 400, &serde_json::json!({ "tamam": false, "hata": format!("{e:#}") })),
@@ -132,48 +135,61 @@ pub fn isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
 }
 
 /// İstek satırını, başlıkları ve gövdeyi okur.
-fn istek_oku(r: &mut impl BufRead) -> Result<Istek> {
+fn istek_oku(r: &mut impl BufRead, port: u16) -> Result<Istek> {
+    let mut r = std::io::Read::take(r, MAX_BASLIK as u64);
     let mut satir = String::new();
     r.read_line(&mut satir)?;
-    let mut parcalar = satir.split_whitespace();
-    let yontem = parcalar.next().context("yöntem yok")?.to_string();
-    let hedef = parcalar.next().context("yol yok")?;
+    let mut parcalar = satir.strip_suffix("\r\n").context("istek satırı eksik")?.split(' ');
+    let yontem = parcalar.next().filter(|x| matches!(*x, "GET" | "POST" | "PUT")).context("desteklenmeyen yöntem")?.to_string();
+    let hedef = parcalar.next().filter(|x| x.starts_with('/') && !x.starts_with("//") && x.bytes().all(|b| b.is_ascii_graphic())).context("geçersiz hedef")?;
+    anyhow::ensure!(parcalar.next() == Some("HTTP/1.1") && parcalar.next().is_none(), "HTTP/1.1 gerekli");
     let (yol, sorgu) = hedef.split_once('?').unwrap_or((hedef, ""));
     let (yol, sorgu) = (yol.to_string(), sorgu.to_string());
 
-    let mut uzunluk = 0usize;
-    let mut toplam = 0usize;
+    let mut uzunluk = None;
+    let mut host = None;
+    let mut origin = None;
     let mut oturum = None;
     loop {
-        let mut baslik = String::new();
-        let n = r.read_line(&mut baslik)?;
-        toplam += n;
-        if n == 0 || toplam > MAX_BASLIK {
-            bail!("başlıklar eksik ya da çok büyük");
-        }
-        let baslik = baslik.trim_end();
-        if baslik.is_empty() {
-            break; // boş satır: başlıklar bitti
-        }
-        let Some((ad, deger)) = baslik.split_once(':') else { continue };
-        let ad = ad.trim();
-        if ad.eq_ignore_ascii_case("content-length") {
-            uzunluk = deger.trim().parse().context("geçersiz Content-Length")?;
-        } else if ad.eq_ignore_ascii_case("cookie") {
-            // "Cookie: a=1; yakamoz_oturum=abc; b=2" -> "abc"
-            oturum = deger
-                .split(';')
-                .filter_map(|c| c.trim().split_once('='))
-                .find(|(ad, _)| *ad == CEREZ)
-                .map(|(_, v)| v.to_string())
-                .filter(|v| !v.is_empty());
+        let mut satir = String::new();
+        r.read_line(&mut satir)?;
+        let baslik = satir.strip_suffix("\r\n").context("başlıklar eksik ya da çok büyük")?;
+        if baslik.is_empty() { break; }
+        let (ad, deger) = baslik.split_once(':').context("geçersiz başlık")?;
+        anyhow::ensure!(!ad.is_empty() && ad.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b)), "geçersiz başlık adı");
+        anyhow::ensure!(deger.bytes().all(|b| b == b'\t' || b >= 32 && b != 127), "geçersiz başlık değeri");
+        let deger = deger.trim_matches([' ', '\t']);
+        match ad.to_ascii_lowercase().as_str() {
+            "transfer-encoding" | "expect" => bail!("desteklenmeyen HTTP başlığı"),
+            "host" => anyhow::ensure!(host.replace(deger.to_ascii_lowercase()).is_none(), "tekrarlanan Host"),
+            "origin" => anyhow::ensure!(origin.replace(deger.to_owned()).is_none(), "tekrarlanan Origin"),
+            "content-length" => {
+                anyhow::ensure!(uzunluk.is_none() && !deger.is_empty() && deger.bytes().all(|b| b.is_ascii_digit()), "geçersiz Content-Length");
+                uzunluk = Some(deger.parse::<usize>().context("geçersiz Content-Length")?);
+            }
+            "cookie" => {
+                oturum = deger.split(';').filter_map(|c| c.trim().split_once('='))
+                    .find(|(ad, _)| *ad == CEREZ).map(|(_, v)| v.to_owned()).filter(|v| !v.is_empty());
+            }
+            _ => {}
         }
     }
-    if uzunluk > MAX_YUKLEME {
-        bail!("gövde çok büyük ({} MB sınırı)", MAX_YUKLEME / 1024 / 1024);
+    let host = host.context("Host eksik")?;
+    anyhow::ensure!(["127.0.0.1", "localhost", "[::1]"].iter().any(|ad| host == format!("{ad}:{port}") || (port == 80 && host == *ad)), "geçersiz Host");
+    if yontem != "GET" || origin.is_some() {
+        anyhow::ensure!(origin.as_deref() == Some(&format!("http://{host}")), "aynı Origin gerekli");
     }
-    let mut govde = vec![0u8; uzunluk];
-    r.read_exact(&mut govde)?;
+    let uzunluk = uzunluk.unwrap_or(0);
+    let sinir = match (yontem.as_str(), yol.as_str()) {
+        ("GET", _) => 0,
+        ("POST", "/api/yukle" | "/api/metin") => MAX_YUKLEME,
+        ("POST", "/api/sor") | ("PUT", "/api/sohbetler") => 8 * 1024 * 1024,
+        _ => 16 * 1024,
+    };
+    anyhow::ensure!(uzunluk <= sinir, "gövde boyutu sınırı aşıldı");
+    let mut govde = Vec::new();
+    let okunan = std::io::Read::take(r.into_inner(), uzunluk as u64).read_to_end(&mut govde)?;
+    anyhow::ensure!(okunan == uzunluk, "eksik istek gövdesi");
     Ok(Istek { yontem, yol, sorgu, oturum, govde })
 }
 
@@ -184,6 +200,7 @@ fn durum_metni(kod: u16) -> &'static str {
         401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
+        429 => "Too Many Requests",
         _ => "Error",
     }
 }
@@ -196,7 +213,7 @@ fn cevap(w: &mut impl Write, kod: u16, tur: &str, govde: &[u8]) -> Result<()> {
 fn cevap_basliklarla(w: &mut impl Write, kod: u16, tur: &str, ek_basliklar: &str, govde: &[u8]) -> Result<()> {
     write!(
         w,
-        "HTTP/1.1 {kod} {}\r\nContent-Type: {tur}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n{ek_basliklar}Connection: close\r\n\r\n",
+        "HTTP/1.1 {kod} {}\r\nContent-Type: {tur}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nContent-Security-Policy: frame-ancestors 'none'; base-uri 'none'; object-src 'none'\r\n{ek_basliklar}Connection: close\r\n\r\n",
         durum_metni(kod),
         govde.len()
     )?;
@@ -221,9 +238,20 @@ struct AyarGovdesi {
 
 /// Ayarlar penceresindeki hesap işlemleri (giriş yapmış kullanıcı için).
 fn ayar_islemi(w: &mut TcpStream, p: &Paylasilan, istek: &Istek, kimlik: &crate::hesap::Kimlik) -> Result<()> {
-    let g: AyarGovdesi = serde_json::from_slice(&istek.govde).unwrap_or_default();
+    let g: AyarGovdesi = match serde_json::from_slice(&istek.govde) {
+        Ok(g) => g,
+        Err(_) => return json_cevap(w, 400, &serde_json::json!({"hata": "ayar gövdesi geçersiz"})),
+    };
     let anahtar = istek.oturum.as_deref().unwrap_or("");
     let h = &p.hesaplar;
+    let _kota = if matches!(istek.yol.as_str(), "/api/hesap/parola" | "/api/hesap/sil") {
+        match parola_kotasi() {
+            Some(k) => Some(k),
+            None => return json_cevap(w, 429, &serde_json::json!({"hata": "hesap işlemleri yoğun, yeniden deneyin"})),
+        }
+    } else {
+        None
+    };
     let sonuc: Result<serde_json::Value> = match istek.yol.as_str() {
         "/api/hesap/ad" => h.ad_degistir(kimlik, &g.gorunen_ad).map(|k| serde_json::json!(k)),
         "/api/hesap/kisilik" => h.kisilik_degistir(kimlik, &g.kisilik).map(|k| serde_json::json!(k)),
@@ -246,11 +274,25 @@ fn ayar_islemi(w: &mut TcpStream, p: &Paylasilan, istek: &Istek, kimlik: &crate:
     }
 }
 
+/// Parola özetleme işlerinin bellek tüketimini sınırlayan ortak kapı.
+fn parola_kotasi() -> Option<impl Drop> {
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+    static AKTIF: AtomicUsize = AtomicUsize::new(0);
+    struct Kota;
+    impl Drop for Kota {
+        fn drop(&mut self) { AKTIF.fetch_sub(1, Relaxed); }
+    }
+    AKTIF.try_update(Relaxed, Relaxed, |n| (n < 2).then_some(n + 1)).ok().map(|_| Kota)
+}
+
 /// Kayıt ya da giriş: başarılıysa oturum çerezini ayarlar.
 fn hesap_islemi(w: &mut TcpStream, p: &Paylasilan, istek: &Istek) -> Result<()> {
     let g: HesapGovdesi = match serde_json::from_slice(&istek.govde) {
         Ok(g) => g,
         Err(_) => return json_cevap(w, 400, &serde_json::json!({ "hata": "eksik bilgi" })),
+    };
+    let Some(_kota) = parola_kotasi() else {
+        return json_cevap(w, 429, &serde_json::json!({"hata": "hesap işlemleri yoğun, yeniden deneyin"}));
     };
     let sonuc = if istek.yol == "/api/kayit" {
         p.hesaplar.kayit(&g.kullanici_adi, &g.gorunen_ad, &g.parola)
@@ -314,22 +356,35 @@ fn soru_akisi(w: &mut TcpStream, p: &Paylasilan, govde: &[u8], kimlik: &crate::h
 
     let (onunuzde, cevaplar) = match p.soru_kuyruga_al(istek) {
         Ok(x) => x,
-        Err(e) => return sse_yaz(w, &Yanit::Hata { mesaj: format!("{e:#}") }),
+        Err(e) => {
+            sse_yaz(w, &Yanit::Hata { mesaj: format!("{e:#}") })?;
+            return sse_bitir(w);
+        }
     };
     if onunuzde > 0 {
         sse_yaz(w, &Yanit::Kuyruk { onunuzde })?;
     }
-    for y in cevaplar {
-        let son = y.son_mu();
-        sse_yaz(w, &y)?; // tarayıcı sekmesi kapandıysa burada hata alınır -> üretim iptal
-        if son {
-            break;
-        }
+    loop {
+        let y = match cevaplar.al(std::time::Duration::from_secs(2)) {
+            Ok(Some(y)) => y,
+            Ok(None) => {
+                w.write_all(b": bekleniyor\n\n")?;
+                w.flush()?;
+                continue;
+            }
+            Err(e) => Yanit::Hata { mesaj: e.to_string() },
+        };
+        sse_yaz(w, &y)?;
+        if y.son_mu() { break; }
     }
+    sse_bitir(w)
+}
+
+fn sse_bitir(w: &TcpStream) -> Result<()> {
     // Düzgün kapanış: önce yazma yönünü kapat (karşıya FIN gider, "veri bitti"). Soket
     // doğrudan kapatılınca Windows bazen bağlantıyı sıfırlıyor (RST) ve tarayıcı tüm cevabı
     // aldığı halde "network error" görüyordu.
-    let _ = w.shutdown(std::net::Shutdown::Write);
+    w.shutdown(std::net::Shutdown::Write)?;
     Ok(())
 }
 
@@ -373,10 +428,16 @@ fn belge_kaydet(notlar: &Path, sorgu: &str, govde: &[u8]) -> Result<String> {
     }
     let klasor = notlar.join("yuklenenler");
     std::fs::create_dir_all(&klasor)?;
-    // Geçici adla yaz, sonra yeniden adlandır: izleyici yarım dosyayı indekslemesin
-    let gecici = klasor.join(format!(".{ad}.yukleniyor"));
-    std::fs::write(&gecici, govde)?;
-    std::fs::rename(&gecici, klasor.join(&ad))?;
+    anyhow::ensure!(!belge::baglanti_mi(&std::fs::symlink_metadata(&klasor)?), "yükleme klasörü bir bağlantı");
+    if ad.to_ascii_lowercase().ends_with(".pdf") {
+        anyhow::ensure!(govde.starts_with(b"%PDF-"), "geçersiz PDF başlığı");
+    } else {
+        std::str::from_utf8(govde).context("metin dosyası UTF-8 olmalı")?;
+    }
+    crate::dosya::atomik_yayinla(&klasor.join(&ad), |w| {
+        w.write_all(govde)?;
+        Ok(())
+    })?;
     Ok(ad)
 }
 
@@ -401,9 +462,15 @@ fn ek_metni(sorgu: &str, govde: &[u8]) -> Result<(String, String)> {
 /// (path traversal saldırısı, ör. "../../Windows/x.pdf") engeller, uzantıyı denetler.
 fn guvenli_ad(ad: &str) -> Result<String> {
     let ad = ad.rsplit(['/', '\\']).next().unwrap_or("").trim();
-    if ad.is_empty() || ad.starts_with('.') || ad.contains(':') {
+    if ad.is_empty() || ad.starts_with('.') || ad.chars().any(|c| c.is_control() || "<>:\\\"|?*".contains(c)) {
         bail!("geçersiz dosya adı");
     }
+    let kok = ad.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    let aygit = matches!(kok.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ["COM", "LPT"].into_iter().any(|on_ek| {
+            kok.strip_prefix(on_ek).is_some_and(|n| matches!(n, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"))
+        });
+    anyhow::ensure!(!aygit, "ayrılmış dosya adı");
     if !belge::desteklenir_mi(Path::new(ad)) {
         bail!("sadece .pdf, .txt ve .md dosyaları yüklenebilir");
     }
@@ -422,6 +489,7 @@ fn yuzde_coz(s: &str) -> Result<String> {
                 cikti.push(u8::from_str_radix(hex, 16).context("geçersiz % kodu")?);
                 i += 3;
             }
+            b'%' => bail!("eksik % kodu"),
             b'+' => {
                 cikti.push(b' ');
                 i += 1;
@@ -441,8 +509,8 @@ mod testler {
 
     #[test]
     fn istek_ayristirma() {
-        let ham = b"POST /api/yukle?ad=not.txt HTTP/1.1\r\nHost: x\r\ncontent-length: 5\r\n\r\nmerhaba";
-        let i = istek_oku(&mut &ham[..]).unwrap();
+        let ham = b"POST /api/yukle?ad=not.txt HTTP/1.1\r\nHost: 127.0.0.1:7878\r\nOrigin: http://127.0.0.1:7878\r\ncontent-length: 5\r\n\r\nmerhaba";
+        let i = istek_oku(&mut &ham[..], 7878).unwrap();
         assert_eq!((i.yontem.as_str(), i.yol.as_str(), i.sorgu.as_str()), ("POST", "/api/yukle", "ad=not.txt"));
         assert_eq!(i.govde, b"merha"); // tam Content-Length kadar okunur
         assert!(i.oturum.is_none());
@@ -450,11 +518,11 @@ mod testler {
 
     #[test]
     fn cerez_okuma() {
-        let ham = b"GET /api/ben HTTP/1.1\r\nCookie: tema=koyu; yakamoz_oturum=abc123; x=1\r\n\r\n";
-        assert_eq!(istek_oku(&mut &ham[..]).unwrap().oturum.as_deref(), Some("abc123"));
+        let ham = b"GET /api/ben HTTP/1.1\r\nHost: 127.0.0.1:7878\r\nCookie: tema=koyu; yakamoz_oturum=abc123; x=1\r\n\r\n";
+        assert_eq!(istek_oku(&mut &ham[..], 7878).unwrap().oturum.as_deref(), Some("abc123"));
         // Benzer adlı başka bir çerez karışmamalı, boş değer yok sayılmalı
-        let ham = b"GET / HTTP/1.1\r\ncookie: eski_yakamoz_oturum=zzz; yakamoz_oturum=\r\n\r\n";
-        assert!(istek_oku(&mut &ham[..]).unwrap().oturum.is_none());
+        let ham = b"GET / HTTP/1.1\r\nHost: 127.0.0.1:7878\r\ncookie: eski_yakamoz_oturum=zzz; yakamoz_oturum=\r\n\r\n";
+        assert!(istek_oku(&mut &ham[..], 7878).unwrap().oturum.is_none());
     }
 
     #[test]
@@ -464,10 +532,48 @@ mod testler {
         assert!(guvenli_ad("..").is_err());
         assert!(guvenli_ad("virus.exe").is_err());
         assert!(guvenli_ad(".gizli.pdf").is_err());
+        assert!(guvenli_ad("CON.txt").is_err());
+        assert!(guvenli_ad("COM¹.txt").is_err());
     }
 
     #[test]
     fn yuzde_kodlama() {
         assert_eq!(yuzde_coz("ders%C3%A7+notu.pdf").unwrap(), "dersç notu.pdf");
     }
+
+    #[test]
+    fn parcali_http_okunur() {
+        let ham = b"POST /api/sor HTTP/1.1\r\nHost: localhost:7878\r\nOrigin: http://localhost:7878\r\nContent-Length: 2\r\n\r\n{}";
+        let mut parcali = BufReader::with_capacity(1, &ham[..]);
+        assert_eq!(istek_oku(&mut parcali, 7878).unwrap().govde, b"{}");
+    }
+
+    #[test]
+    fn sinirlar_ve_host_origin_denetlenir() {
+        let cap = "x".repeat(MAX_BASLIK);
+        let buyuk = format!("GET /{cap} HTTP/1.1\r\nHost: localhost:7878\r\n\r\n");
+        assert!(istek_oku(&mut buyuk.as_bytes(), 7878).is_err());
+        let dis = b"GET / HTTP/1.1\r\nHost: dis.invalid:7878\r\n\r\n";
+        assert!(istek_oku(&mut &dis[..], 7878).is_err());
+        let origin_yok = b"POST /api/sor HTTP/1.1\r\nHost: localhost:7878\r\n\r\n";
+        assert!(istek_oku(&mut &origin_yok[..], 7878).is_err());
+        let eksik = b"POST /api/sor HTTP/1.1\r\nHost: localhost:7878\r\nOrigin: http://localhost:7878\r\nContent-Length: 2\r\n\r\n{";
+        assert!(istek_oku(&mut &eksik[..], 7878).is_err());
+    }
+
+    #[test]
+    fn sse_yazma_yonu_kapaninca_son_olay_okunur() {
+        use std::net::TcpListener;
+        use std::time::Duration;
+        let dinleyici = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut istemci = TcpStream::connect(dinleyici.local_addr().unwrap()).unwrap();
+        istemci.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let (mut sunucu, _) = dinleyici.accept().unwrap();
+        sse_yaz(&mut sunucu, &Yanit::Bitti { sure_ms: 42 }).unwrap();
+        sse_bitir(&sunucu).unwrap();
+        let mut veri = String::new();
+        istemci.read_to_string(&mut veri).unwrap();
+        assert_eq!(veri, "data: {\"tip\":\"bitti\",\"sure_ms\":42}\n\n");
+    }
+
 }
