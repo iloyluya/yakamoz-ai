@@ -1,8 +1,7 @@
 //! Vektör deposu: kendi yazdığımız basit, hızlı, dosya tabanlı indeks.
 //!
-//! Disk düzeni (indeks/ klasörü):
-//!   vektorler.bin  -> [başlık 16 bayt][N x BOYUT adet f32, little-endian]
-//!   parcalar.json  -> her vektörün metni ve kaynağı (aynı sırada)
+//! snapshot.davx: başlık, little-endian vektörler, JSON parçalar, SHA-256.
+//! Eski v1 vektorler.bin ve parcalar.json çifti salt okunur desteklenir.
 //!
 //! Başlık: "DAVX" sihirli sayısı | sürüm (u32) | boyut (u32) | adet (u32)
 //!
@@ -11,16 +10,19 @@
 //! Böylece büyük indeksler bile anında açılır.
 
 use std::fs::File;
-use std::io::{BufWriter, Write};
+use std::io::Write;
 use std::path::Path;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
+use sha2::{Digest, Sha256};
 use memmap2::Mmap;
 
 use crate::belge::Parca;
 
 const SIHIR: &[u8; 4] = b"DAVX";
-const SURUM: u32 = 1;
+const SURUM: u32 = 2;
+const SNAPSHOT: &str = "snapshot.davx";
+const OZET_BOYU: usize = 32;
 const BASLIK: usize = 16;
 
 /// İndeksi diske yazar.
@@ -28,27 +30,37 @@ pub fn kaydet(klasor: &Path, boyut: usize, vektorler: &[Vec<f32>], parcalar: &[P
     ensure!(vektorler.len() == parcalar.len(), "vektör/parça sayısı uyuşmuyor");
     std::fs::create_dir_all(klasor)?;
 
-    // Önce geçici dosyaya yaz, sonra yeniden adlandır: yazma yarıda kesilirse
-    // (elektrik kesintisi, Ctrl+C) eski indeks bozulmaz. Bu "atomik değiştirme" tekniğidir.
-    let gecici = klasor.join("vektorler.bin.tmp");
-    {
-        let mut w = BufWriter::new(File::create(&gecici)?);
-        w.write_all(SIHIR)?;
-        w.write_all(&SURUM.to_le_bytes())?;
-        w.write_all(&(boyut as u32).to_le_bytes())?;
-        w.write_all(&(vektorler.len() as u32).to_le_bytes())?;
-        for v in vektorler {
-            ensure!(v.len() == boyut, "vektör boyutu hatalı");
-            for x in v {
-                w.write_all(&x.to_le_bytes())?;
+    let boyut = u32::try_from(boyut)?;
+    let adet = u32::try_from(vektorler.len())?;
+    ensure!(boyut > 0, "vektör boyutu sıfır");
+    let meta = serde_json::to_vec(parcalar)?;
+    crate::dosya::atomik_yayinla(&klasor.join(SNAPSHOT), |w| {
+        let mut ozet = Sha256::new();
+        {
+            let mut yaz = |b: &[u8]| -> Result<()> {
+                w.write_all(b)?;
+                ozet.update(b);
+                Ok(())
+            };
+            yaz(SIHIR)?;
+            yaz(&SURUM.to_le_bytes())?;
+            yaz(&boyut.to_le_bytes())?;
+            yaz(&adet.to_le_bytes())?;
+            let mut satir = Vec::new();
+            for v in vektorler {
+                ensure!(v.len() == boyut as usize, "vektör boyutu hatalı");
+                satir.clear();
+                for x in v {
+                    ensure!(x.is_finite(), "geçersiz vektör bileşeni");
+                    satir.extend_from_slice(&x.to_le_bytes());
+                }
+                yaz(&satir)?;
             }
+            yaz(&meta)?;
         }
-        w.flush()?;
-        w.get_ref().sync_all()?; // verinin gerçekten diske yazılmasını bekle (fsync)
-    }
-    std::fs::write(klasor.join("parcalar.json"), serde_json::to_vec(parcalar)?)?;
-    std::fs::rename(&gecici, klasor.join("vektorler.bin"))?;
-    Ok(())
+        w.write_all(&ozet.finalize())?;
+        Ok(())
+    })
 }
 
 /// Belleğe eşlenmiş, aramaya hazır indeks.
@@ -66,23 +78,34 @@ pub struct Sonuc<'a> {
 
 impl Depo {
     pub fn ac(klasor: &Path) -> Result<Self> {
-        let yol = klasor.join("vektorler.bin");
-        let dosya = File::open(&yol)
-            .with_context(|| format!("indeks yok: {} (önce `indeksle` çalıştırın)", yol.display()))?;
-        // SAFETY: Dosya biz okurken başka bir süreç tarafından değiştirilmemeli.
-        // İndeksleme yeni dosyaya yazıp rename ettiği için açık mmap etkilenmez.
+        let snapshot = klasor.join(SNAPSHOT);
+        let (dosya, surum) = match File::open(&snapshot) {
+            Ok(dosya) => (dosya, SURUM),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                (File::open(klasor.join("vektorler.bin")).context("indeks yok (önce indeksle çalıştırın)")?, 1)
+            }
+            Err(e) => return Err(e).context("snapshot açılamadı"),
+        };
+        // SAFETY: Uygulama yayımlanmış dosyaları yerinde değiştirmez.
+        // İndeks dizini güvenilen yerel süreçlerin denetiminde olmalıdır.
         let mmap = unsafe { Mmap::map(&dosya)? };
+        ensure!(mmap.len() >= BASLIK && &mmap[..4] == SIHIR, "geçersiz indeks başlığı");
 
-        if mmap.len() < BASLIK || &mmap[0..4] != SIHIR {
-            bail!("geçersiz indeks dosyası: {}", yol.display());
-        }
         let u32_oku = |i: usize| u32::from_le_bytes(mmap[i..i + 4].try_into().unwrap()) as usize;
-        let (surum, boyut, adet) = (u32_oku(4), u32_oku(8), u32_oku(12));
-        ensure!(surum == SURUM as usize, "desteklenmeyen indeks sürümü: {surum}");
-        ensure!(mmap.len() == BASLIK + adet * boyut * 4, "indeks dosyası eksik/bozuk");
-
-        let parcalar: Vec<Parca> =
-            serde_json::from_slice(&std::fs::read(klasor.join("parcalar.json"))?)?;
+        let (okunan_surum, boyut, adet) = (u32_oku(4), u32_oku(8), u32_oku(12));
+        ensure!(okunan_surum == surum as usize, "desteklenmeyen indeks sürümü: {okunan_surum}");
+        ensure!(boyut > 0, "geçersiz indeks boyutu");
+        let vektor_sonu = adet.checked_mul(boyut).and_then(|n| n.checked_mul(4))
+            .and_then(|n| n.checked_add(BASLIK)).context("indeks boyutu taşması")?;
+        let parcalar: Vec<Parca> = if surum == SURUM {
+            let meta_sonu = mmap.len().checked_sub(OZET_BOYU).context("snapshot özeti eksik")?;
+            ensure!(vektor_sonu <= meta_sonu, "snapshot eksik");
+            ensure!(Sha256::digest(&mmap[..meta_sonu])[..] == mmap[meta_sonu..], "snapshot özeti uyuşmuyor");
+            serde_json::from_slice(&mmap[vektor_sonu..meta_sonu])?
+        } else {
+            ensure!(mmap.len() == vektor_sonu, "indeks dosyası eksik/bozuk");
+            serde_json::from_slice(&std::fs::read(klasor.join("parcalar.json"))?)?
+        };
         ensure!(parcalar.len() == adet, "parcalar.json ile vektorler.bin uyuşmuyor");
 
         Ok(Self { mmap, boyut, adet, parcalar })
@@ -92,8 +115,7 @@ impl Depo {
     fn vektor(&self, i: usize) -> impl Iterator<Item = f32> + '_ {
         let bas = BASLIK + i * self.boyut * 4;
         self.mmap[bas..bas + self.boyut * 4]
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+            .as_chunks::<4>().0.iter().copied().map(f32::from_le_bytes)
     }
 
     /// i. vektörün bir kopyasını döndürür (artımlı indekslemede yeniden kullanmak için).
@@ -104,16 +126,20 @@ impl Depo {
     /// Sorgu vektörüne en benzer `k` parçayı döndürür (kaba kuvvet / brute-force arama).
     /// Birkaç bin parça için milisaniyeler sürer; ayrı bir indeks yapısı gerekmez.
     pub fn ara(&self, sorgu: &[f32], k: usize) -> Vec<Sonuc<'_>> {
-        assert_eq!(sorgu.len(), self.boyut);
+        if k == 0 { return Vec::new(); }
+        self.skorlari_sirala(sorgu).into_iter().take(k)
+            .map(|(skor, i)| Sonuc { skor, parca: &self.parcalar[i] })
+            .collect()
+    }
+
+    pub(crate) fn skorlari_sirala(&self, sorgu: &[f32]) -> Vec<(f32, usize)> {
+        if sorgu.len() != self.boyut { return Vec::new(); }
         let mut skorlar: Vec<(f32, usize)> = (0..self.adet)
             .map(|i| (self.vektor(i).zip(sorgu).map(|(a, b)| a * b).sum(), i))
+            .filter(|(skor, _): &(f32, usize)| skor.is_finite())
             .collect();
         skorlar.sort_by(|a, b| b.0.total_cmp(&a.0));
         skorlar
-            .into_iter()
-            .take(k)
-            .map(|(skor, i)| Sonuc { skor, parca: &self.parcalar[i] })
-            .collect()
     }
 }
 
@@ -128,7 +154,7 @@ mod testler {
     #[test]
     fn kaydet_ac_ara() {
         let klasor = std::env::temp_dir().join(format!("depo_test_{}", std::process::id()));
-        let v = vec![vec![1.0, 0.0], vec![0.0, 1.0], vec![0.7071, 0.7071]];
+        let v = vec![vec![1.0, 0.0], vec![0.0, 1.0], vec![std::f32::consts::FRAC_1_SQRT_2; 2]];
         let p = vec![parca("x"), parca("y"), parca("xy")];
         kaydet(&klasor, 2, &v, &p).unwrap();
 
@@ -140,4 +166,99 @@ mod testler {
         drop(d);
         std::fs::remove_dir_all(klasor).unwrap();
     }
+
+    #[test]
+    fn snapshot_migrasyon_hata_ve_bozulma() {
+        let klasor = std::env::temp_dir().join(format!("yakamoz_migrasyon_{}", std::process::id()));
+        std::fs::create_dir(&klasor).unwrap();
+        let mut v1 = b"DAVX".to_vec();
+        for n in [1u32, 2, 1] { v1.extend(n.to_le_bytes()); }
+        for x in [1.0f32, 0.0] { v1.extend(x.to_le_bytes()); }
+        std::fs::write(klasor.join("vektorler.bin"), &v1).unwrap();
+        std::fs::write(klasor.join("parcalar.json"), serde_json::to_vec(&[parca("eski")]).unwrap()).unwrap();
+        assert_eq!(Depo::ac(&klasor).unwrap().parcalar[0].metin, "eski");
+        kaydet(&klasor, 2, &[vec![0.0, 1.0]], &[parca("yeni")]).unwrap();
+        assert!(kaydet(&klasor, 2, &[vec![f32::NAN, 1.0]], &[parca("bozuk")]).is_err());
+        let d = Depo::ac(&klasor).unwrap();
+        assert_eq!(d.parcalar[0].metin, "yeni");
+        assert!(d.ara(&[1.0], 1).is_empty());
+        drop(d);
+        assert_eq!(std::fs::read(klasor.join("vektorler.bin")).unwrap(), v1);
+        let yol = klasor.join(SNAPSHOT);
+        let mut baytlar = std::fs::read(&yol).unwrap();
+        baytlar[BASLIK] ^= 1;
+        std::fs::write(yol, baytlar).unwrap();
+        assert!(Depo::ac(&klasor).is_err());
+        std::fs::remove_dir_all(klasor).unwrap();
+    }
+
+    #[test]
+    #[ignore = "sentetik benchmark; büyük veri seti isteğe bağlıdır"]
+    fn sentetik_vektor_benchmark() {
+        use std::hint::black_box;
+        use std::time::Instant;
+        let klasor = std::env::temp_dir().join(format!("yakamoz_benchmark_{}", std::process::id()));
+        std::fs::create_dir(&klasor).unwrap();
+        let boyut = 1024;
+        let k = 4;
+        let sorgu = vec![1.0 / 32.0; boyut];
+        let mut adetler = vec![60, 100, 1_000, 10_000];
+        if std::env::var_os("YAKAMOZ_BENCH_100K").is_some() { adetler.push(100_000); }
+        println!("adet,kurulum_ms,acilis_ms,tam_siralama_p50_us,ilk_k_p50_us");
+        for adet in adetler {
+            let v: Vec<_> = (0..adet).map(|i| {
+                (0..boyut).map(|j| if (i * 7919 + j * 43) % 101 < 50 { -1.0 / 32.0 } else { 1.0 / 32.0 }).collect()
+            }).collect();
+            let p = vec![parca("sentetik"); adet];
+            let t = Instant::now();
+            kaydet(&klasor, boyut, &v, &p).unwrap();
+            let kurulum = t.elapsed().as_millis();
+            drop(v);
+            let t = Instant::now();
+            let d = Depo::ac(&klasor).unwrap();
+            let acilis = t.elapsed().as_millis();
+            let mut once = Vec::new();
+            let mut sonra = Vec::new();
+            for tur in 0..12 {
+                let tam_sirala = || {
+                    let mut skorlar: Vec<(f32, usize)> = (0..d.adet)
+                        .map(|i| (d.vektor(i).zip(black_box(&sorgu)).map(|(a, b)| a * b).sum(), i))
+                        .collect();
+                    skorlar.sort_by(|a, b| b.0.total_cmp(&a.0));
+                    skorlar
+                };
+                let yeni_olc = || {
+                    let t = Instant::now();
+                    let mut skorlar: Vec<(f32, usize)> = (0..d.adet)
+                        .map(|i| (d.vektor(i).zip(black_box(&sorgu)).map(|(a, b)| a * b).sum(), i))
+                        .collect();
+                    let sirala = |a: &(f32, usize), b: &(f32, usize)| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1));
+                    skorlar.select_nth_unstable_by(k, sirala);
+                    skorlar.truncate(k);
+                    skorlar.sort_unstable_by(sirala);
+                    (skorlar, t.elapsed().as_micros())
+                };
+                let eski_olc = || {
+                    let t = Instant::now();
+                    let sonuc = tam_sirala();
+                    (sonuc, t.elapsed().as_micros())
+                };
+                let ((yeni, yeni_us), (eski, eski_us)) = if tur % 2 == 0 {
+                    let eski = eski_olc();
+                    (yeni_olc(), eski)
+                } else {
+                    (yeni_olc(), eski_olc())
+                };
+                assert_eq!(yeni, eski[..k]);
+                let uretim = d.ara(&sorgu, k);
+                assert!(uretim.iter().zip(&yeni).all(|(a, (_, i))| std::ptr::eq(a.parca, &d.parcalar[*i])));
+                if tur >= 2 { once.push(eski_us); sonra.push(yeni_us); }
+            }
+            once.sort_unstable();
+            sonra.sort_unstable();
+            println!("{adet},{kurulum},{acilis},{},{}", once[4], sonra[4]);
+        }
+        std::fs::remove_dir_all(klasor).unwrap();
+    }
+
 }

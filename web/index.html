@@ -732,6 +732,10 @@
             <button type="button" data-tema="dark">Koyu</button>
           </div>
         </div>
+        <label class="ayar-satir">
+          <span class="etiket-k">Deniz animasyonunu kapat</span>
+          <input type="checkbox" id="deniz-kapali">
+        </label>
       </section>
 
       <section data-bolum="kisilik" hidden>
@@ -819,6 +823,8 @@
     <div class="p-kart s3 sayac"><h3>Çalışma süresi</h3><b id="p-sure">–</b><span id="p-sure-alt"></span></div>
     <div class="p-kart s3 sayac"><h3>Cevaplanan</h3><b id="p-cevaplanan">–</b><span>mesaj</span></div>
     <div class="p-kart s3 sayac"><h3>Kuyrukta bekleyen</h3><b id="p-kuyruk">–</b><span>iş</span></div>
+    <div class="p-kart s3 sayac"><h3>İstek sonuçları</h3><b id="p-istek-sonuc">N/A</b><span>başarılı / hatalı / iptal</span></div>
+    <div class="p-kart s3 sayac"><h3>Gecikme (ms)</h3><b id="p-gecikme">N/A</b><span>P50 / P95 / P99</span></div>
     <div class="p-kart s3 sayac"><h3>Açık bağlantı</h3><b id="p-baglanti">–</b><span>bağlantı thread'i</span></div>
 
     <div class="p-kart s5">
@@ -1214,20 +1220,20 @@ function asistanCiz(d, m, akiyor = false) {
   let html = genel ? `<div class="uyari">${SIMGE.bilgi}Ders notlarında geçmiyor, genel bilgiyle cevaplandı</div>` : "";
   html += `<div class="metin${akiyor ? " imlec" : ""}">${bicimle(govdeMetni)}</div>`;
   if (m.kaynaklar?.length) {
-    html += `<details class="kaynaklar"><summary>${SIMGE.kitap}${m.kaynaklar.length} kaynak kullanıldı</summary>` +
-      m.kaynaklar.map((k) => {
-        const y = Math.round(k.skor * 100);
-        return `<div class="kaynak" title="Benzerlik: ${k.skor.toFixed(2)}"><span class="no">${k.no}</span>` +
-          `<span class="ad">${kacis(k.etiket)}</span><span class="cubuk"><i style="width:${y}%"></i></span>` +
-          `<span class="yuzde">%${y}</span></div>`;
-      }).join("") + `</details>`;
+    html += `<details class="kaynaklar"><summary>${SIMGE.kitap}${m.kaynaklar.length} bağlam parçası</summary>` +
+      m.kaynaklar.map((k) =>
+        `<div class="kaynak"><span class="no">${kacis(String(k.no))}</span>` +
+        `<span class="ad">${kacis(k.etiket)}</span>` +
+        (k.anildi === true ? "<span>Atıf var</span>" : "") + "</div>" +
+        (k.pasaj ? `<blockquote>${kacis(k.pasaj)}</blockquote>` : "")
+      ).join("") + "</details>";
   }
   if (m.hata) html += `<div class="hata">Hata: ${kacis(m.hata)}</div>`;
   balon.innerHTML = html;
 
   if (akiyor) { alt.innerHTML = ""; return; }
   const etiket = destek ? `<span class="etiket destek">Destek</span>`
-    : m.kaynaklar?.length ? `<span class="etiket notlar">Ders notlarından</span>`
+    : m.kaynaklar?.length ? `<span class="etiket notlar">Ders notu bağlamı</span>`
     : genel ? `<span class="etiket genel">Genel bilgi</span>`
     : m.dosyadan ? `<span class="etiket dosya">${m.dosyadan === "resim" ? "Resimden" : "Eklenen dosyadan"}</span>`
     : m.hata ? "" : `<span class="etiket sohbet">Sohbet</span>`;
@@ -1771,6 +1777,9 @@ function paneliCiz(v) {
   $("p-sure").textContent = sureYaz(g.calisma_suresi_sn);
   $("p-cevaplanan").textContent = g.cevaplanan;
   $("p-kuyruk").textContent = g.kuyrukta;
+  const istek = v.istekler;
+  $("p-istek-sonuc").textContent = istek ? [istek.basarili, istek.basarisiz, istek.iptal].join(" / ") : "N/A";
+  $("p-gecikme").textContent = istek?.ornek ? [istek.p50_ms, istek.p95_ms, istek.p99_ms].join(" / ") : "N/A";
   $("p-baglanti").textContent = g.aktif_baglanti;
 
   // GPU ve VRAM
@@ -2008,6 +2017,15 @@ setInterval(durumGuncelle, 5000);
   tuval.addEventListener("webglcontextlost", (e) => { e.preventDefault(); kayip = true; });
   tuval.addEventListener("webglcontextrestored", () => { kur(); kayip = false; });
 
+  const denizAyari = $("deniz-kapali");
+  denizAyari.checked = depoOku("yakamoz-deniz-kapali", false);
+  function denizAyarla() {
+    tuval.hidden = denizAyari.checked;
+    depoYaz("yakamoz-deniz-kapali", denizAyari.checked);
+  }
+  denizAyari.addEventListener("change", denizAyarla);
+  denizAyarla();
+
   const koyuMu = matchMedia("(prefers-color-scheme: dark)"), azHareket = matchMedia("(prefers-reduced-motion: reduce)");
   const acik = () => { const t = document.documentElement.dataset.theme; return (t ? t === "light" : !koyuMu.matches) ? 1 : 0; };
   let K = acik(), mx = .5, my = .85, ilk = true, son = 0, zaman = 12;
@@ -2024,7 +2042,7 @@ setInterval(durumGuncelle, 5000);
   const AY_ORANI = 0.6384;
   function ciz(simdi) {
     requestAnimationFrame(ciz);
-    if (kayip || document.hidden || simdi - son < 32 || !document.getElementById("panel").hidden) return; // ~30 kare/sn
+    if (kayip || tuval.hidden || document.hidden || simdi - son < (iptal || azHareket.matches ? 125 : 32) || !document.getElementById("panel").hidden) return; // ~30 kare/sn
     const dt = Math.min((simdi - son) / 1000, .1); son = simdi;
     if (!azHareket.matches) zaman += dt;
     const [hx, hy] = ayKonumu(), a = ilk ? 1 : .06; ilk = false;

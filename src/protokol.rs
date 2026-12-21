@@ -111,6 +111,10 @@ pub struct KaynakBilgi {
     pub no: usize,
     pub etiket: String,
     pub skor: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pasaj: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anildi: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -157,9 +161,11 @@ pub fn yaz<T: Serialize>(w: &mut impl Write, mesaj: &T) -> Result<()> {
 /// Bir satır okuyup mesaja çevirir. Bağlantı kapandıysa `None` döner.
 pub fn oku<T: for<'de> Deserialize<'de>>(r: &mut impl BufRead) -> Result<Option<T>> {
     let mut satir = String::new();
-    if r.read_line(&mut satir)? == 0 {
+    const MAX_SATIR: u64 = 8 * 1024 * 1024;
+    if std::io::Read::take(r, MAX_SATIR).read_line(&mut satir)? == 0 {
         return Ok(None);
     }
+    anyhow::ensure!(satir.ends_with('\n'), "NDJSON satırı eksik ya da çok büyük");
     Ok(Some(serde_json::from_str(satir.trim_end())?))
 }
 
@@ -198,4 +204,15 @@ mod testler {
         assert_eq!(base64_coz("TW\nE=").unwrap(), b"Ma"); // boşluk yok sayılır
         assert!(base64_coz("T*E=").is_err());
     }
+
+    #[test]
+    fn parcali_ve_birlesik_cerceveler() {
+        let ham = b"{\"tip\":\"durum\"}\n{\"tip\":\"indeksle\"}\n";
+        let mut r = std::io::BufReader::with_capacity(2, &ham[..]);
+        assert!(matches!(oku(&mut r).unwrap(), Some(Istek::Durum)));
+        assert!(matches!(oku(&mut r).unwrap(), Some(Istek::Indeksle)));
+        assert!(oku::<Istek>(&mut r).unwrap().is_none());
+        assert!(oku::<Istek>(&mut &b"{\"tip\":\"durum\"}"[..]).is_err());
+    }
+
 }
