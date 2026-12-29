@@ -738,10 +738,12 @@ fn soru_cevapla(
         ..
     } = istek;
     let ad = kullanici_adi.as_deref();
+    // Modele giden geçmiş: kaynak işaretleri çıkarılmış hâli (sınıflandırma ham geçmişe bakar)
+    let temiz = rag::temiz_gecmis(gecmis);
     let muhatap = rag::Muhatap {
         ad,
         tarz: kisilik,
-        gecmis,
+        gecmis: &temiz,
     };
     let soru = soru.as_str();
     let ist = modeller.ist.clone();
@@ -783,7 +785,7 @@ fn soru_cevapla(
             .context("resim verisi bozuk")?;
         let gorsel = modeller.al(backend, a, Tur::Gorsel)?;
         g.uretim_basla(yol, "Görsel");
-        return rag::resimli_cevap(gorsel, backend, gecmis, soru, ekler, &baytlar, gonder);
+        return rag::resimli_cevap(gorsel, backend, &temiz, soru, ekler, &baytlar, gonder);
     }
 
     // Belge eklenmiş mesaj: notlarda arama yapma, eklenen belgeye göre cevapla
@@ -829,7 +831,19 @@ fn soru_cevapla(
     }
     let depo = depo.context("henüz indeks yok; notlar/ klasörüne belge ekleyin")?;
     let t = Instant::now();
-    let sonuclar = rag::ilgili_parcalar(oturum, depo, soru, *k)?;
+    // Devam sorularında ("bunu nasıl önlerim") önceki mesajla birlikte aranır; bağlamlı sorgu
+    // hiçbir şey bulamazsa mesajın kendisiyle tekrar denenir.
+    let sorgu = rag::arama_sorgusu(gecmis, soru);
+    let mut sonuclar = rag::ilgili_parcalar(oturum, depo, &sorgu, *k)?;
+    let sorgu = if sonuclar.is_empty() && sorgu != soru {
+        sonuclar = rag::ilgili_parcalar(oturum, depo, soru, *k)?;
+        soru.to_string()
+    } else {
+        sorgu
+    };
+    if sorgu != soru {
+        g.adim(yol, "Devam sorusu", "önceki mesajla birlikte arandı");
+    }
     g.adim(
         yol,
         "Notlarda arandı",
@@ -862,7 +876,7 @@ fn soru_cevapla(
     // Kanıt seçimi: adaylardan soruyu gerçekten cevaplayan pasajlar ayrı bir kısa çağrıyla seçilir
     let t = Instant::now();
     let devam = |_: &str| !omur.bitti() && !ist.kapaniyor.load(SeqCst);
-    let secilen = rag::kanit_sec(ders, backend, soru, &sonuclar, devam)?;
+    let secilen = rag::kanit_sec(ders, backend, &sorgu, &sonuclar, devam)?;
     if secilen.is_empty() {
         g.adim(
             yol,
@@ -902,7 +916,7 @@ fn soru_cevapla(
         ),
     };
     // Cevap üretilirken parça parça istemciye akar (streaming)
-    let metin = ders.uret_sohbet(backend, &sistem, gecmis, &istem, 512, gonder)?;
+    let metin = ders.uret_sohbet(backend, &sistem, &temiz, &istem, 512, gonder)?;
     if omur.bitti() || ist.kapaniyor.load(SeqCst) {
         return Ok(());
     }

@@ -10,6 +10,8 @@
 - Ders sohbetinde notlar soruyu cevaplamıyorsa "bulamadım" denir. Genel sohbette ise genel bilgiyle, uyarıyla cevap verilir.
 - Benzerlik eşiği 0,50. Asıl eleme kanıt seçiminde yapılır.
 - Hitap filtresi (`hitap.rs`): model talimata rağmen "kendinizi toparlayın" gibi resmi kalıplara kayıyordu. Kullanıcıya giden her cevap artık akış sırasında kelime kelime "sen" diline çevrilir: zamirler (size → sana), -iniz / -sınız ekleri (yapabilirsiniz → yapabilirsin, kitabınıza → kitabına) ve sık çoğul emirler (bakın → bak). Kod blokları ve "deniz", "yalnız" gibi kelimeler değişmez.
+- Konuşma bağlamı: sınıflandırıcı artık son konuşma turunu da görüyor. Kaynaklı bir cevabın ardından gelen devam sorusu ("örnek verir misin") kuralla ders sorusu sayılıyor. Devam sorularında not araması önceki kullanıcı mesajıyla birlikte yapılıyor, sonuç çıkmazsa mesajın kendisiyle tekrar deneniyor. Kısa sohbet mesajlarında ("evet", "motor sürmek") modele neye cevap verildiği hatırlatılıyor. Modele giden geçmişten kaynak işaretleri çıkarılıyor; sohbet modeli artık notsuz cevabın sonuna "[1]" yazmıyor.
+- Cevap filtresi, istemdeki parantezli notları taklit eden "(Bu cevap ...)" satırlarını ayıklıyor.
 - `cargo fmt` ile standart biçim, clippy uyarısız.
 
 ## Güvenlik ve dayanıklılık

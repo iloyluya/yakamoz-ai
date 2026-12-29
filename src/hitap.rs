@@ -7,6 +7,11 @@
 //! Token'lar kelimenin ortasında bölünebildiği için (ör. "yapabilir" + "siniz") filtre
 //! sondaki yarım kelimeyi tutar; kelime bittiğinde (harf olmayan bir karakter gelince)
 //! çevirip gönderir. Kod blokları (` ve ``` arası) olduğu gibi geçer.
+//!
+//! Aynı filtre talimat sızıntısını da ayıklar: küçük model bazen cevabın sonuna
+//! "(Bu cevap kullanıcının mesajına doğrudan yanıt veriyor...)" gibi, istemdeki parantezli
+//! notları taklit eden bir satır ekliyordu. "(" ile başlayan satırlar satır bitene kadar
+//! tutulur; talimat yankısıysa hiç gönderilmez.
 
 /// Tek başına geçen "siz" zamirinin "sen" karşılıkları.
 const ZAMIRLER: &[(&str, &str)] = &[
@@ -144,6 +149,21 @@ pub struct SenDili<F: FnMut(&str) -> bool> {
     hedef: F,
     kelime: String,
     kod: bool,
+    /// Satır başında mıyız? ("(" ile başlayan satırı tutmak için)
+    satir_basi: bool,
+    /// "(" ile başlayan, henüz bitmemiş satır
+    tutulan: Option<String>,
+}
+
+/// Parantezli satır istemdeki notların yankısı mı? ("(Bu cevap ...)", "(Not: talimat ...)")
+fn talimat_yankisi_mi(satir: &str) -> bool {
+    let s = satir.trim();
+    let kucuk: String = s.chars().map(kucuk).collect();
+    s.starts_with('(')
+        && s.ends_with(')')
+        && ["bu cevap", "kullanıcının mesaj", "talimat", "bu kısa mesaj"]
+            .iter()
+            .any(|i| kucuk.contains(i))
 }
 
 impl<F: FnMut(&str) -> bool> SenDili<F> {
@@ -152,7 +172,35 @@ impl<F: FnMut(&str) -> bool> SenDili<F> {
             hedef,
             kelime: String::new(),
             kod: false,
+            satir_basi: true,
+            tutulan: None,
         }
+    }
+
+    /// Çevrilmiş metni satır süzgecinden geçirir.
+    fn satir_suz(&mut self, metin: &str) -> String {
+        let mut cikti = String::new();
+        for c in metin.chars() {
+            if let Some(satir) = self.tutulan.as_mut() {
+                satir.push(c);
+                if c == '\n' {
+                    let satir = self.tutulan.take().expect("az önce vardı");
+                    if !talimat_yankisi_mi(&satir) {
+                        cikti.push_str(&satir);
+                    }
+                    self.satir_basi = true;
+                }
+                continue;
+            }
+            if self.satir_basi && c == '(' && !self.kod {
+                self.tutulan = Some(String::from("("));
+                self.satir_basi = false;
+                continue;
+            }
+            self.satir_basi = c == '\n';
+            cikti.push(c);
+        }
+        cikti
     }
 
     fn kelimeyi_bosalt(&mut self, cikti: &mut String) {
@@ -177,6 +225,7 @@ impl<F: FnMut(&str) -> bool> SenDili<F> {
             }
             cikti.push(c);
         }
+        let cikti = self.satir_suz(&cikti);
         cikti.is_empty() || (self.hedef)(&cikti)
     }
 
@@ -184,6 +233,12 @@ impl<F: FnMut(&str) -> bool> SenDili<F> {
     pub fn bitir(mut self) {
         let mut cikti = String::new();
         self.kelimeyi_bosalt(&mut cikti);
+        let mut cikti = self.satir_suz(&cikti);
+        if let Some(satir) = self.tutulan.take()
+            && !talimat_yankisi_mi(&satir)
+        {
+            cikti.push_str(&satir);
+        }
         if !cikti.is_empty() {
             (self.hedef)(&cikti);
         }
@@ -239,6 +294,28 @@ mod testler {
     fn baska_kelimelere_dokunmaz() {
         let metin = "Deniz yalnız değil; denizde olayın sonunda mayın bulundu. Sen, onun annesi.";
         assert_eq!(metni_cevir(metin), metin);
+    }
+
+    #[test]
+    fn talimat_yankisi_ayiklanir() {
+        let metin = "Daha fazlasını söylemek ister misin?\n\n(Bu cevap kullanıcının mesajına \
+                     doğrudan yanıt veriyor.)";
+        assert_eq!(
+            metni_cevir(metin),
+            "Daha fazlasını söylemek ister misin?\n\n"
+        );
+        let normal = "Adımlar:\n(1) dosyayı aç\n(isteğe bağlı) kaydet";
+        assert_eq!(metni_cevir(normal), normal);
+        let mut cikti = String::new();
+        let mut f = SenDili::new(|p: &str| {
+            cikti.push_str(p);
+            true
+        });
+        for p in ["Tamam.\n", "(Bu ", "cevap ", "kısa", ".)\n", "Sonra"] {
+            f.parca(p);
+        }
+        f.bitir();
+        assert_eq!(cikti, "Tamam.\nSonra");
     }
 
     #[test]

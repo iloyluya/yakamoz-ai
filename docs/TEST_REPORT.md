@@ -3,9 +3,11 @@
 | Kontrol | Sonuç |
 |---|---|
 | Başlangıç GPU release testleri | 22 başarılı |
-| Son GPU release testleri | 41 başarılı, 1 sentetik benchmark ayrı çalışır |
+| Son GPU release testleri | 44 başarılı, 1 sentetik benchmark ayrı çalışır |
 | Ders modülü (dersler.rs) | 6 test: ders kodu denetimi, kalıcılık, rollere göre erişim, belge ve indeks durumu, ders silme ve aynı kodla yeniden açma, silinen hesabın üyelikleri |
-| Hitap modülü (hitap.rs) | 4 test: siz kalıplarının sen'e çevrilmesi, deniz / yalnız / olayın gibi kelimelere dokunulmaması, kod blokları, token ortasında bölünen kelimeler |
+| Hitap modülü (hitap.rs) | 5 test: siz kalıplarının sen'e çevrilmesi, deniz / yalnız / olayın gibi kelimelere dokunulmaması, kod blokları, token ortasında bölünen kelimeler, talimat yankısı satırlarının ayıklanması |
+| Konuşma bağlamı (rag.rs) | 2 test: devam sorusunun önceki mesajla aranması, kaynak işaretlerinin geçmişten ayrılması (A[1] gibi ifadeler korunur), kısa mesajda son sorunun hatırlatılması |
+| Gerçek model ile bağlam denemesi | 3 geçmişli konuşma tekrar oynatıldı. Önce: "peki semafordan farkı ne" ve "örnek verir misin" sohbet sayılıp notsuz cevaplanıyordu, sınav sohbetindeki "işletim sistemleri" bilgi sorusu sayılıp "notlarda yok" uyarısı alıyordu. Sonra: üçü de doğru yola gitti; kısa cevaplarda ("evet", "hem de çok") konu korundu. Kalan: 8B sohbet modeli ara sıra konuşmada olmayan bir şeyi (ör. "planladığımız gezi") uyduruyor |
 | Gerçek model ile hitap denemesi | 6 mesaj: 5 sohbet (Turkish-Llama-8B), 1 ders sorusu (Qwen2.5-7B): filtreden sonra hiçbir cevapta siz hitabı kalmadı |
 | Sentetik benchmark | 60–100.000 vektörde ayrı çalıştırıldı ve ilk K eşitlik kontrolü geçti |
 | cargo check --offline ve cargo check --offline --release --features gpu | Başarılı |

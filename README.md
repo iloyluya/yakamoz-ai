@@ -25,7 +25,7 @@ Ders sorularını yüklenen notlardan cevaplar ve hangi belgenin hangi sayfasın
  notlar/ klasörü ──(ReadDirectoryChangesW)──> dosya izleyici thread ──"yeniden indeksle"──┘
 ```
 
-Bir ders sorusunun yolu: anlamsal + kelime araması (eşik 0,50) → kısa bir model çağrısıyla soruyu doğrudan cevaplayan en fazla iki pasajın seçilmesi → cevabın yalnızca bu pasajlarla üretilip akması → kaynak işaretlerinin kod tarafından eklenmesi.
+Bir ders sorusunun yolu: (devam sorularında "peki bunu nasıl önlerim" önceki mesajla birleştirilir) → anlamsal + kelime araması (eşik 0,50) → kısa bir model çağrısıyla soruyu doğrudan cevaplayan en fazla iki pasajın seçilmesi → cevabın yalnızca bu pasajlarla üretilip akması → kaynak işaretlerinin kod tarafından eklenmesi.
 
 | Modül | Görevi |
 |---|---|
@@ -34,7 +34,7 @@ Bir ders sorusunun yolu: anlamsal + kelime araması (eşik 0,50) → kısa bir m
 | `depo.rs` | Kendi ikili biçimimizle vektör deposu. `mmap` ile açılır, SHA-256 ile denetlenir, atomik yazılır |
 | `rag.rs` | Arama, kanıt seçimi, istemler, sohbet/bilgi sınıflandırması, kriz algılama, artımlı indeksleme |
 | `llm.rs` | Yerel dil modeliyle token token cevap üretir; iptal edilebilir, Çince/Kiril/Arap token'lar yasaklı |
-| `hitap.rs` | Cevaptaki "siz" hitabını akış sırasında "sen"e çevirir ("yapabilirsiniz" → "yapabilirsin"); kod bloklarına dokunmaz |
+| `hitap.rs` | Cevap filtresi: "siz" hitabını akış sırasında "sen"e çevirir ("yapabilirsiniz" → "yapabilirsin"), istemdeki notları taklit eden parantezli satırları ayıklar; kod bloklarına dokunmaz |
 | `servis.rs` | Arka plan servisi: thread'ler, iş kuyruğu, model takası, ders indeksleme, dosya izleme, düzgün kapanma |
 | `dersler.rs` | Ders kataloğu, öğretmen/öğrenci rolleri, ders belgeleri ve indeks durumu |
 | `hesap.rs` | Hesaplar, oturumlar ve sohbet kayıtları |

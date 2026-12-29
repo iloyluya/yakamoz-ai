@@ -48,7 +48,10 @@ const SINIF_TALIMATI: &str = "Kullanıcı mesajını sınıflandır. Mesaj günd
 \"bana bir şiir yaz\" -> SOHBET
 \"Fransa'nın başkenti neresi?\" -> BILGI
 \"quicksort nasıl çalışır?\" -> BILGI
-\"python'da liste nasıl sıralanır\" -> BILGI";
+\"python'da liste nasıl sıralanır\" -> BILGI
+Önceki konuşma verilmişse yeni mesajı ona göre değerlendir:
+- Önceki ders / teknik konunun devamı olan sorular BILGI'dir: \"peki farkı ne\", \"bunu nasıl önlerim\", \"örnek verir misin\".
+- Asistanın sorusuna verilen kısa cevaplar SOHBET'tir: \"evet\", \"işletim sistemleri\", \"iyi senden\", \"motor sürmek\".";
 
 /// Notlarda eşleşme yokken kullanılan kişilik: ders asistanı değil, kullanıcının kişisel
 /// yapay zekası. Konuşmanın tamamı (geçmiş) da modele verildiği için bağlamı takip eder.
@@ -337,14 +340,131 @@ pub fn sohbet_mi(
     }
     // Talimat kullanıcı mesajına da gömülür: bazı modellerin (Gemma) ayrı sistem rolü yok ve
     // sadece sistem talimatıyla soruyu sınıflandırmak yerine cevaplamaya başlıyorlar.
+    // Kural: notlara dayalı bir cevabın hemen ardından gelen devam sorusu ("örnek verir
+    // misin", "peki farkı ne") aynı ders konusundadır; model çağrılmaz.
+    if devam_sorusu_mu(mesaj)
+        && son_mesaj(gecmis, "asistan").is_some_and(|a| kaynak_isaretini_ayir(a).1)
+    {
+        eprintln!("[sınıf] \"BILGI\" (kaynaklı cevaba devam sorusu)");
+        return Ok(false);
+    }
+    // Son konuşma turu da verilir: "peki bunu nasıl önlerim" tek başına sohbet gibi görünür,
+    // ama önceki mesaj deadlock'tan bahsediyorsa bir ders sorusudur.
+    let onceki = match (son_mesaj(gecmis, "kullanici"), son_mesaj(gecmis, "asistan")) {
+        (Some(k), Some(a)) => format!(
+            "Önceki konuşma (yalnızca bağlam için):\nKullanıcı: «{}»\nYakamoz: «{}»\n\n",
+            kisa_bas(k, 200),
+            kisa_son(a, 300)
+        ),
+        _ => String::new(),
+    };
     let istem = format!(
-        "Sınıflandırılacak mesaj:\n«{mesaj}»\n\nBu mesaj SOHBET mi BILGI mi? Mesajı cevaplama, \
-         yalnızca tek kelime yaz: SOHBET veya BILGI."
+        "{onceki}Sınıflandırılacak YENİ mesaj:\n«{mesaj}»\n\nYeni mesaj SOHBET mi BILGI mi? \
+         Mesajı cevaplama, yalnızca tek kelime yaz: SOHBET veya BILGI."
     );
     let sinif = sohbet.uret(backend, SINIF_TALIMATI, &istem, 4, |_| true)?;
     eprintln!("[sınıf] {:?}", sinif.trim());
     // Model "BİLGİ" (noktalı İ) da yazabilir; sadeleştirip karşılaştır
     Ok(!sadelestir(&sinif).contains("bilgi"))
+}
+
+/// Geçmişte verilen roldeki son mesaj ("kullanici" / "asistan").
+fn son_mesaj<'a>(gecmis: &'a [GecmisMesaj], rol: &str) -> Option<&'a str> {
+    gecmis
+        .iter()
+        .rev()
+        .find(|m| m.rol == rol && !m.metin.trim().is_empty())
+        .map(|m| m.metin.trim())
+}
+
+/// Metnin ilk `n` karakteri (gerekirse "…" ile).
+fn kisa_bas(metin: &str, n: usize) -> String {
+    match metin.char_indices().nth(n) {
+        Some((i, _)) => format!("{}…", &metin[..i]),
+        None => metin.to_string(),
+    }
+}
+
+/// Metnin son `n` karakteri: asistanın sorusu genelde cevabın sonundadır.
+fn kisa_son(metin: &str, n: usize) -> String {
+    let adet = metin.chars().count();
+    if adet <= n {
+        return metin.to_string();
+    }
+    let (i, _) = metin.char_indices().nth(adet - n).expect("adet > n");
+    format!("…{}", &metin[i..])
+}
+
+/// Mesaj kendi başına anlaşılmayan, önceki konuya dayanan bir devam sorusu mu?
+/// ("peki bunu nasıl önlerim", "semafordan farkı ne", "örnek verir misin")
+fn devam_sorusu_mu(mesaj: &str) -> bool {
+    const ISARETLER: &[&str] = &[
+        "bu",
+        "bunu",
+        "bunun",
+        "buna",
+        "bunda",
+        "bundan",
+        "bunlar",
+        "bunlari",
+        "bunlarin",
+        "o",
+        "onu",
+        "onun",
+        "ona",
+        "onda",
+        "ondan",
+        "onlar",
+        "onlari",
+        "su",
+        "sunu",
+        "peki",
+        "fark",
+        "farki",
+        "farklari",
+        "ornek",
+        "ornegi",
+        "ornekle",
+        "ornekler",
+        "devam",
+        "ayrica",
+        "digeri",
+        "digerleri",
+        "ikincisi",
+    ];
+    sadelestir(mesaj)
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|k| ISARETLER.contains(&k))
+}
+
+/// Not aramasında kullanılacak sorgu. Devam sorularında önceki kullanıcı mesajı da eklenir:
+/// "bunu nasıl önlerim" tek başına deadlock notunu bulamaz, "...deadlock... bunu nasıl
+/// önlerim" bulur. Diğer mesajlarda sorgu, mesajın kendisidir.
+pub fn arama_sorgusu(gecmis: &[GecmisMesaj], soru: &str) -> String {
+    match son_mesaj(gecmis, "kullanici") {
+        Some(onceki) if devam_sorusu_mu(soru) => format!("{} {soru}", kisa_bas(onceki, 300)),
+        _ => soru.to_string(),
+    }
+}
+
+/// Kısa mesajlar ("evet", "iyi senden", "motor sürmek") çoğu zaman asistanın son sorusuna
+/// cevaptır. Küçük model geçmişte bunu kaçırıp konuyu değiştiriyordu; kısa mesajda neye cevap
+/// verildiği mesajın hemen yanında hatırlatılır.
+fn baglam_notu(gecmis: &[GecmisMesaj], mesaj: &str) -> String {
+    let kelime = mesaj.split_whitespace().count();
+    let Some(son) = son_mesaj(gecmis, "asistan").filter(|_| kelime <= 4) else {
+        return String::new();
+    };
+    let onceki = son_mesaj(gecmis, "kullanici").map_or(String::new(), |k| {
+        format!("Kullanıcı az önce «{}» dedi. ", kisa_bas(k, 150))
+    });
+    format!(
+        "({onceki}Senin son mesajın: «{}». Bu kısa mesaj ya ona bir cevap ya da yeni bir konu \
+         (ör. bir hobi ya da etkinlik söylediyse ondan bahsetmek istiyordur). Kullanıcının \
+         söylediğini gerçek anlamıyla ele al; mecaza çevirme, aynı kelimelerle an, başka bir \
+         şeyle değiştirme (ör. motor dediyse araba deme).)\n",
+        kaynak_isaretini_ayir(&kisa_son(son, 250)).0
+    )
 }
 
 /// Cevabın kime ve hangi bağlamda verildiği: kullanıcının adı, seçtiği kişilik ve sohbet geçmişi.
@@ -387,7 +507,11 @@ pub fn notsuz_cevap(
     if bilgi && !her_parca(GENEL_UYARI) {
         return Ok(()); // istemci gitti
     }
-    let istem = format!("{mesaj}\n\n{}", mesaj_notu(tarz));
+    let istem = format!(
+        "{mesaj}\n\n{}{}",
+        baglam_notu(gecmis, mesaj),
+        mesaj_notu(tarz)
+    );
     sohbet.uret_sohbet(
         backend,
         &kisilik(ad, tarz, mesaj),
@@ -695,6 +819,40 @@ pub fn kaynak_isaretleri(adet: usize) -> String {
     (1..=adet).map(|n| format!(" [{n}]")).collect()
 }
 
+/// Cevabın sonundaki kod eklenmiş kaynak işaretlerini (" [1] [2]") ayırır.
+/// Dönen bool: metin bir notlara dayalı cevap mıydı?
+fn kaynak_isaretini_ayir(metin: &str) -> (&str, bool) {
+    let mut kalan = metin.trim_end();
+    let mut vardi = false;
+    while let Some(on) = kalan.strip_suffix(']') {
+        let Some((once, sayi)) = on.rsplit_once('[') else {
+            break;
+        };
+        if sayi.is_empty() || !sayi.bytes().all(|b| b.is_ascii_digit()) || !once.ends_with(' ') {
+            break;
+        }
+        kalan = once.trim_end();
+        vardi = true;
+    }
+    (kalan, vardi)
+}
+
+/// Modele verilecek geçmiş: asistan cevaplarındaki kaynak işaretleri çıkarılır. Yoksa sohbet
+/// modeli işaretleri taklit edip notlara dayanmayan cevabın sonuna da "[1]" yazıyordu.
+pub fn temiz_gecmis(gecmis: &[GecmisMesaj]) -> Vec<GecmisMesaj> {
+    gecmis
+        .iter()
+        .map(|m| GecmisMesaj {
+            rol: m.rol.clone(),
+            metin: if m.rol == "asistan" {
+                kaynak_isaretini_ayir(&m.metin).0.to_string()
+            } else {
+                m.metin.clone()
+            },
+        })
+        .collect()
+}
+
 #[cfg(test)]
 #[test]
 fn kanit_seciminde_gecerli_numaralar_kabul_edilir() {
@@ -835,6 +993,67 @@ mod testler {
             metin: "merhaba".into(),
         };
         assert!(ek_istemi("  ", &[kisa]).contains("özetler misin"));
+    }
+
+    #[test]
+    fn devam_sorusu_onceki_mesajla_aranir() {
+        let m = |rol: &str, metin: &str| GecmisMesaj {
+            rol: rol.into(),
+            metin: metin.into(),
+        };
+        let g = vec![
+            m("kullanici", "en çok deadlock konusundan korkuyorum"),
+            m("asistan", "Deadlock gerçekten zor olabilir."),
+        ];
+        assert_eq!(
+            arama_sorgusu(&g, "peki bunu nasıl önlerim"),
+            "en çok deadlock konusundan korkuyorum peki bunu nasıl önlerim"
+        );
+        assert_eq!(arama_sorgusu(&g, "Semafor nedir?"), "Semafor nedir?");
+        assert_eq!(arama_sorgusu(&[], "peki farkı ne"), "peki farkı ne");
+        assert_eq!(
+            kaynak_isaretini_ayir("Mutex bir kilittir. [1] [2]"),
+            ("Mutex bir kilittir.", true)
+        );
+        assert_eq!(
+            kaynak_isaretini_ayir("A[1] ile erişilir"),
+            ("A[1] ile erişilir", false)
+        );
+        assert_eq!(
+            kaynak_isaretini_ayir("Dizinin ilki A[1]"),
+            ("Dizinin ilki A[1]", false)
+        );
+        let temiz = temiz_gecmis(&[m("asistan", "Cevap. [1]"), m("kullanici", "x [1]")]);
+        assert_eq!(
+            (temiz[0].metin.as_str(), temiz[1].metin.as_str()),
+            ("Cevap.", "x [1]")
+        );
+        assert!(devam_sorusu_mu("Örnek verir misin"));
+        assert!(!devam_sorusu_mu("bugün çok yorgunum"));
+    }
+
+    #[test]
+    fn kisa_mesajda_son_soru_hatirlatilir() {
+        let m = |rol: &str, metin: &str| GecmisMesaj {
+            rol: rol.into(),
+            metin: metin.into(),
+        };
+        let g = vec![
+            m("kullanici", "sen bana soru sor"),
+            m("asistan", "Boş zamanlarında en çok ne yapmayı seversin?"),
+        ];
+        assert!(baglam_notu(&g, "motor sürmek").contains("en çok ne yapmayı seversin?"));
+        assert!(
+            baglam_notu(
+                &g,
+                "dün akşam arkadaşlarımla uzun uzun konuştuk ve çok güldük"
+            )
+            .is_empty()
+        );
+        assert!(baglam_notu(&[], "evet").is_empty());
+        assert!(baglam_notu(&g, "motor sürmek").contains("«sen bana soru sor» dedi"));
+        assert_eq!(kisa_son("çğüşöıabc", 3), "…abc");
+        assert_eq!(kisa_bas("çğüşöı", 2), "çğ…");
     }
 
     #[test]
