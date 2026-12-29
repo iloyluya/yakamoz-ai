@@ -71,6 +71,7 @@ function dersPaneliniCiz() {
   $("ders-yukle-ac").hidden = !ders.yukleyebilir;
   $("ders-yukle-ac").disabled = dersYukleniyor;
   $("ders-uyeler-ac").hidden = !kimlik?.yonetici;
+  $("ders-sil").hidden = !kimlik?.yonetici;
   $("ders-tum-notlar").setAttribute("aria-pressed", String(dersSekme === "notlar"));
   $("ders-kaynak").setAttribute("aria-pressed", String(dersSekme === "kaynak"));
   const durum = $("ders-panel-durum");
@@ -89,9 +90,11 @@ function dersPaneliniCiz() {
     }).join("") : '<p class="ders-kucuk">Son cevabın kaynakları burada görünür.</p>';
   } else {
     icerik.innerHTML = dersBelgeleri.length ? dersBelgeleri.map(belge =>
-      '<div class="ders-belge"><a href="' + kacis(dersBelgeBaglantisi(belge.ad)) +
+      '<div class="ders-belge ders-belge-satir"><div><a href="' + kacis(dersBelgeBaglantisi(belge.ad)) +
       '" target="_blank" rel="noopener">' + kacis(belge.ad) + '</a><small class="ders-kucuk">' +
-      kacis(boyutYaz(belge.boyut_kb * 1024)) + '</small></div>'
+      kacis(boyutYaz(belge.boyut_kb * 1024)) + '</small></div>' +
+      (ders.yukleyebilir ? '<button type="button" class="ders-mini tehlike" data-belge-sil="' + kacis(belge.ad) + '">Sil</button>' : "") +
+      '</div>'
     ).join("") : '<p class="ders-kucuk">Henüz belge yok.</p>';
   }
 }
@@ -282,6 +285,44 @@ function dersArayuzunuBaslat() {
       dersFormDurumu(form, "Ders erişimi kaldırıldı.");
     } catch (e) { dersFormDurumu(form, e.message, true); }
     finally { button.disabled = false; }
+  });
+
+  $("ders-panel-icerik").addEventListener("click", async e => {
+    const button = e.target.closest("[data-belge-sil]");
+    const ders = seciliDers();
+    if (!button || !ders?.yukleyebilir) return;
+    const ad = button.dataset.belgeSil;
+    if (!window.confirm("“" + ad + "” bu dersten silinsin mi? Bu işlem geri alınamaz.")) return;
+    button.disabled = true;
+    try {
+      await dersIstegi(dersYolu("/api/belge/sil", ders.kod) + "&ad=" + encodeURIComponent(ad), { method: "POST" });
+      dersPanelMesaji = ad + " silindi. Notlar yeniden hazırlanıyor.";
+      dersPanelHatasi = false;
+      await dersleriYenile();
+    } catch (err) {
+      dersPanelMesaji = err.message;
+      dersPanelHatasi = true;
+    } finally {
+      dersPaneliniCiz();
+    }
+  });
+
+  $("ders-sil").addEventListener("click", async () => {
+    const ders = seciliDers();
+    if (!ders || !kimlik?.yonetici) return;
+    if (!window.confirm("“" + ders.ad + "” dersi; notları, indeksi ve bu dersteki bütün sohbetlerle birlikte silinsin mi? Bu işlem geri alınamaz.")) return;
+    const button = $("ders-sil");
+    button.disabled = true;
+    try {
+      await dersIstegi(dersYolu("/api/ders/sil", ders.kod), { method: "POST" });
+      await dersleriYenile();
+    } catch (err) {
+      dersPanelMesaji = err.message;
+      dersPanelHatasi = true;
+      dersPaneliniCiz();
+    } finally {
+      button.disabled = false;
+    }
   });
 
   const girdi = $("ders-dosyalar");

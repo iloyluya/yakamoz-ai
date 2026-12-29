@@ -88,10 +88,39 @@ impl Dersler {
             "ders adı 1–80 karakter olmalı");
         self.guncelle(|dersler| {
             ensure!(!dersler.contains_key(&kod), "bu ders kodu zaten kullanılıyor");
+            // Aynı kodlu eski bir dersin silinememiş klasörü kaldıysa yeni derse notları geçmesin
+            klasoru_kaldir(&ders_yolu(&self.kok, &kod)).context("eski ders klasörü temizlenemedi")?;
             dersler.insert(kod.clone(), Ders { ad: ad.to_owned(), uyeler: BTreeMap::new() });
             Ok(())
         })?;
         Ok(kod)
+    }
+
+    /// Dersi katalogdan, notlarını ve indeksini diskten kaldırır.
+    /// İndeksleme sürerken silinmez: çıkarım işçisi o klasördeki dosyaları kullanıyor olabilir.
+    pub fn sil(&self, kod: &str) -> Result<()> {
+        ensure!(self.durum(kod) != IndeksDurumu::Isleniyor, "ders notları şu an indeksleniyor; biraz sonra tekrar dene");
+        // Kilit sırası liste() ile aynı kalsın diye (önce katalog, sonra indeksler) ayrı adımlar
+        self.guncelle(|dersler| {
+            ensure!(dersler.remove(kod).is_some(), "ders bulunamadı");
+            Ok(())
+        })?;
+        self.indeksler.lock().unwrap_or_else(|e| e.into_inner()).remove(kod);
+        klasoru_kaldir(&ders_yolu(&self.kok, kod))
+            .context("ders silindi ama klasörü kaldırılamadı; aynı kodla ders açılırken yeniden denenecek")
+    }
+
+    /// Silinen bir hesabın bütün ders üyeliklerini kaldırır.
+    pub fn kullaniciyi_cikar(&self, kimlik: &str) -> Result<()> {
+        if !self.katalog()?.values().any(|ders| ders.uyeler.contains_key(kimlik)) {
+            return Ok(());
+        }
+        self.guncelle(|dersler| {
+            for ders in dersler.values_mut() {
+                ders.uyeler.remove(kimlik);
+            }
+            Ok(())
+        })
     }
 
     pub fn uye_degistir(&self, kod: &str, kimlik: &str, rol: Option<Rol>) -> Result<()> {
@@ -173,6 +202,21 @@ impl Dersler {
         Ok(())
     }
 
+    /// Dersten bir belgeyi siler ve dersi yeniden indekslenmek üzere sıraya alır.
+    pub fn belge_sil(&self, kod: &str, ad: &str) -> Result<()> {
+        let mut indeksler = self.indeksler.lock().unwrap_or_else(|e| e.into_inner());
+        let yol = self.notlar(kod).join(ad);
+        let meta = match std::fs::symlink_metadata(&yol) {
+            Ok(m) => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => anyhow::bail!("belge bulunamadı"),
+            Err(e) => return Err(e.into()),
+        };
+        ensure!(meta.is_file() && !crate::belge::baglanti_mi(&meta), "geçersiz ders belgesi");
+        std::fs::remove_file(&yol).context("belge silinemedi")?;
+        indeksler.insert(kod.to_owned(), IndeksDurumu::Sirada);
+        Ok(())
+    }
+
     pub fn durum(&self, kod: &str) -> IndeksDurumu {
         self.indeksler.lock().unwrap_or_else(|e| e.into_inner()).get(kod).copied().unwrap_or_default()
     }
@@ -206,6 +250,20 @@ fn ders_yolu(kok: &Path, kod: &str) -> PathBuf {
     kok.join("dersler").join(format!("ders-{kod}"))
 }
 
+/// Ders klasörünü siler. Yoksa sorun değil; bağlantı (symlink/junction) ise dokunulmaz,
+/// aksi hâlde remove_dir_all bağlantının gösterdiği yeri silebilirdi.
+fn klasoru_kaldir(yol: &Path) -> Result<()> {
+    match std::fs::symlink_metadata(yol) {
+        Ok(m) => {
+            ensure!(m.is_dir() && !crate::belge::baglanti_mi(&m), "geçersiz ders klasörü");
+            std::fs::remove_dir_all(yol)?;
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
 pub fn ders_kodu(kod: &str) -> Result<String> {
     let kod = kod.trim().to_ascii_lowercase();
     let k = kod.as_bytes();
@@ -216,3 +274,148 @@ pub fn ders_kodu(kod: &str) -> Result<String> {
     Ok(kod)
 }
 
+
+#[cfg(test)]
+mod testler {
+    use super::*;
+
+    fn gecici_kok(ad: &str) -> PathBuf {
+        let zaman = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let kok = std::env::temp_dir().join(format!("yakamoz-ders-test-{ad}-{}-{zaman}", std::process::id()));
+        std::fs::create_dir_all(&kok).unwrap();
+        kok
+    }
+
+    fn kimlik(id: &str, yonetici: bool) -> Kimlik {
+        Kimlik {
+            id: id.into(),
+            kullanici_adi: id.into(),
+            gorunen_ad: id.into(),
+            kisilik: String::new(),
+            yonetici,
+        }
+    }
+
+    #[test]
+    fn ders_kodu_denetlenir() {
+        assert_eq!(ders_kodu(" YAZ-305 ").unwrap(), "yaz-305");
+        for kotu in ["a", "-yaz", "yaz-", "../yaz", "yaz 305", "yaz_305", "çağ", &"a".repeat(41)] {
+            assert!(ders_kodu(kotu).is_err(), "{kotu}");
+        }
+    }
+
+    #[test]
+    fn olusturma_ve_kalicilik() {
+        let kok = gecici_kok("olustur");
+        let d = Dersler::ac(&kok).unwrap();
+        assert_eq!(d.olustur("YAZ-305", "Sistem Programlama").unwrap(), "yaz-305");
+        assert!(d.olustur("yaz-305", "Aynı kod").is_err());
+        assert!(d.olustur("yaz-306", "  ").is_err());
+        assert!(d.olustur("yaz-306", &"x".repeat(81)).is_err());
+        d.uye_degistir("yaz-305", "ogr1", Some(Rol::Ogrenci)).unwrap();
+        drop(d);
+        // Katalog diskten yeniden okunur
+        let d = Dersler::ac(&kok).unwrap();
+        assert_eq!(d.uyeler("yaz-305").unwrap().get("ogr1"), Some(&Rol::Ogrenci));
+        std::fs::remove_dir_all(kok).unwrap();
+    }
+
+    #[test]
+    fn erisim_rollere_gore() {
+        let kok = gecici_kok("erisim");
+        let d = Dersler::ac(&kok).unwrap();
+        d.olustur("yaz-305", "Sistem Programlama").unwrap();
+        d.uye_degistir("yaz-305", "ogr", Some(Rol::Ogrenci)).unwrap();
+        d.uye_degistir("yaz-305", "hoca", Some(Rol::Ogretmen)).unwrap();
+        let (ogr, hoca, yabanci, yon) = (kimlik("ogr", false), kimlik("hoca", false), kimlik("yabanci", false), kimlik("yon", true));
+
+        assert!(d.erisim("yaz-305", &ogr, false).unwrap());
+        assert!(!d.erisim("yaz-305", &ogr, true).unwrap(), "öğrenci belge yükleyemez");
+        assert!(d.erisim("yaz-305", &hoca, true).unwrap());
+        assert!(!d.erisim("yaz-305", &yabanci, false).unwrap(), "üye olmayan göremez");
+        assert!(d.erisim("yaz-305", &yon, true).unwrap());
+        assert!(!d.erisim("yok-1", &yon, false).unwrap(), "olmayan derse kimse erişemez");
+
+        // Liste sadece üye olunan dersleri ve doğru rolü gösterir
+        assert!(d.liste(&yabanci).unwrap().is_empty());
+        let l = d.liste(&ogr).unwrap();
+        assert_eq!((l.len(), l[0].rol, l[0].yukleyebilir), (1, "ogrenci", false));
+        let l = d.liste(&hoca).unwrap();
+        assert_eq!((l[0].rol, l[0].yukleyebilir), ("ogretmen", true));
+
+        // Üyelik kaldırılınca erişim biter
+        d.uye_degistir("yaz-305", "ogr", None).unwrap();
+        assert!(!d.erisim("yaz-305", &ogr, false).unwrap());
+        std::fs::remove_dir_all(kok).unwrap();
+    }
+
+    #[test]
+    fn belge_ve_indeks_durumu() {
+        let kok = gecici_kok("belge");
+        let d = Dersler::ac(&kok).unwrap();
+        d.olustur("yaz-305", "Sistem Programlama").unwrap();
+        assert_eq!(d.durum("yaz-305"), IndeksDurumu::Bos);
+
+        d.belge_yaz("yaz-305", "not.txt", b"ilk", false).unwrap();
+        assert!(d.belge_yaz("yaz-305", "not.txt", b"ikinci", false).is_err(), "onaysız üzerine yazılmaz");
+        d.belge_yaz("yaz-305", "not.txt", b"ikinci", true).unwrap();
+        assert_eq!(std::fs::read(d.notlar("yaz-305").join("not.txt")).unwrap(), b"ikinci");
+
+        assert_eq!(d.siradaki().as_deref(), Some("yaz-305"));
+        assert_eq!(d.durum("yaz-305"), IndeksDurumu::Isleniyor);
+        assert_eq!(d.siradaki(), None);
+        // İndeksleme sürerken yeni belge gelirse sonuç yazılmaz, ders yeniden sıraya girer
+        d.belge_yaz("yaz-305", "iki.txt", b"x", false).unwrap();
+        d.tamamla("yaz-305", IndeksDurumu::Hazir);
+        assert_eq!(d.durum("yaz-305"), IndeksDurumu::Sirada);
+        d.siradaki();
+        d.tamamla("yaz-305", IndeksDurumu::Hazir);
+        assert_eq!(d.durum("yaz-305"), IndeksDurumu::Hazir);
+
+        d.belge_sil("yaz-305", "iki.txt").unwrap();
+        assert!(!d.notlar("yaz-305").join("iki.txt").exists());
+        assert_eq!(d.durum("yaz-305"), IndeksDurumu::Sirada, "silmeden sonra yeniden indekslenir");
+        assert!(d.belge_sil("yaz-305", "iki.txt").is_err());
+        std::fs::remove_dir_all(kok).unwrap();
+    }
+
+    #[test]
+    fn ders_silme_ve_ayni_kodla_yeniden_olusturma() {
+        let kok = gecici_kok("sil");
+        let d = Dersler::ac(&kok).unwrap();
+        d.olustur("yaz-305", "Eski").unwrap();
+        d.belge_yaz("yaz-305", "eski.txt", b"eski not", false).unwrap();
+
+        d.siradaki();
+        assert!(d.sil("yaz-305").is_err(), "indekslenirken silinmez");
+        d.tamamla("yaz-305", IndeksDurumu::Hazir);
+
+        d.sil("yaz-305").unwrap();
+        assert!(!d.notlar("yaz-305").exists());
+        assert!(d.liste(&kimlik("yon", true)).unwrap().is_empty());
+        assert!(d.sil("yaz-305").is_err());
+
+        // Aynı kodla açılan yeni derse eski notlar geçmez
+        d.olustur("yaz-305", "Yeni").unwrap();
+        assert!(!d.notlar("yaz-305").join("eski.txt").exists());
+        assert_eq!(d.durum("yaz-305"), IndeksDurumu::Bos);
+        std::fs::remove_dir_all(kok).unwrap();
+    }
+
+    #[test]
+    fn silinen_hesabin_uyelikleri_kalkar() {
+        let kok = gecici_kok("hesap");
+        let d = Dersler::ac(&kok).unwrap();
+        d.olustur("yaz-305", "A").unwrap();
+        d.olustur("yaz-306", "B").unwrap();
+        d.uye_degistir("yaz-305", "ogr", Some(Rol::Ogrenci)).unwrap();
+        d.uye_degistir("yaz-306", "ogr", Some(Rol::Ogretmen)).unwrap();
+        d.uye_degistir("yaz-306", "diger", Some(Rol::Ogrenci)).unwrap();
+        d.kullaniciyi_cikar("ogr").unwrap();
+        assert!(d.liste(&kimlik("ogr", false)).unwrap().is_empty());
+        assert!(d.uyeler("yaz-306").unwrap().contains_key("diger"));
+        drop(d);
+        assert!(Dersler::ac(&kok).unwrap().liste(&kimlik("ogr", false)).unwrap().is_empty());
+        std::fs::remove_dir_all(kok).unwrap();
+    }
+}

@@ -207,30 +207,35 @@ fn yerel_sor(
     eprintln!("Modeller hazır ({:.1} sn)", t0.elapsed().as_secs_f32());
 
     if rag::sohbet_mi(&sohbet, &backend, &[], soru)? {
-        rag::notsuz_cevap(&sohbet, &backend, None, "", &[], soru, false, llm::terminale_yaz)?;
+        rag::notsuz_cevap(&sohbet, &backend, rag::Muhatap::default(), soru, false, llm::terminale_yaz)?;
         println!();
         return Ok(());
     }
     let sonuclar = rag::ilgili_parcalar(&mut gommeci.oturum(&backend)?, &depo, soru, k)?;
     if sonuclar.is_empty() {
-        rag::notsuz_cevap(&sohbet, &backend, None, "", &[], soru, true, llm::terminale_yaz)?;
+        rag::notsuz_cevap(&sohbet, &backend, rag::Muhatap::default(), soru, true, llm::terminale_yaz)?;
         println!();
         return Ok(());
     }
-    let Some(kaynak) = rag::kanit_sec(&sohbet, &backend, soru, &sonuclar, |_| true)? else {
-        println!("{}", rag::KANIT_BULUNAMADI);
+    let secilen = rag::kanit_sec(&sohbet, &backend, soru, &sonuclar, |_| true)?;
+    if secilen.is_empty() {
+        // Benzer parça var ama soruyu doğrudan cevaplamıyor: genel bilgiyle, uyarıyla cevap
+        rag::notsuz_cevap(&sohbet, &backend, rag::Muhatap::default(), soru, true, llm::terminale_yaz)?;
+        println!();
         return Ok(());
-    };
-    let istem = rag::kanit_istemi(soru, kaynak);
+    }
+    let istem = rag::kanit_istemi(soru, &secilen);
 
     let t1 = Instant::now();
     eprintln!();
-    let metin = sohbet.uret(&backend, rag::SISTEM_TALIMATI, &istem, 512, |_| true)?;
-    let yanit = metin.trim();
-    if !yanit.is_empty() && rag::atif_numaralari(yanit).is_empty() {
-        println!("{yanit} [1]\n\n[1] {}\n    {}", kaynak.parca.etiket(), kaynak.parca.metin);
-    } else {
+    let metin = sohbet.uret(&backend, rag::SISTEM_TALIMATI, &istem, 512, llm::terminale_yaz)?;
+    if metin.trim().is_empty() {
         println!("{}", rag::KANIT_BULUNAMADI);
+    } else {
+        println!("{}\n\nKaynaklar:", rag::kaynak_isaretleri(secilen.len()));
+        for (i, s) in secilen.iter().enumerate() {
+            println!("  [{}] {} (benzerlik {:.2})", i + 1, s.parca.etiket(), s.skor);
+        }
     }
     eprintln!("\n[cevap {:.1} sn]", t1.elapsed().as_secs_f32());
     Ok(())

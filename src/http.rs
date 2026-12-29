@@ -100,6 +100,7 @@ pub fn isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
     };
     let ders = if matches!(istek.yol.as_str(),
         "/api/sohbetler" | "/api/sor" | "/api/belgeler" | "/api/yukle" | "/api/belge" | "/api/ders/uyeler"
+            | "/api/ders/sil" | "/api/belge/sil"
     ) {
         match sorgu_degeri(&istek.sorgu, "ders").map(|d| {
             yuzde_coz(d).and_then(|d| crate::dersler::ders_kodu(&d))
@@ -131,7 +132,28 @@ pub fn isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
             let Some(kod) = ders else { return json_hata(&mut yazici, 400, "ders kodu gerekli"); };
             ders_uyeleri(&mut yazici, p, kod, &istek)
         }
-        ("POST", "/api/dersler") | ("GET" | "PUT", "/api/ders/uyeler") => {
+        ("POST", "/api/ders/sil") if kimlik.yonetici => {
+            let Some(kod) = ders else { return json_hata(&mut yazici, 400, "ders kodu gerekli"); };
+            if let Err(e) = p.dersler.sil(kod) {
+                return json_hata(&mut yazici, 400, format!("{e:#}"));
+            }
+            // Katalogdan çıktıktan sonra sohbetler temizlenir; hata dersi geri getirmez
+            if let Err(e) = p.hesaplar.ders_sohbetlerini_sil(kod) {
+                eprintln!("[ders] {kod} sohbetleri silinemedi: {e:#}");
+            }
+            json_cevap(&mut yazici, 200, &serde_json::json!({ "tamam": true }))
+        }
+        ("POST", "/api/belge/sil") => {
+            let Some(kod) = ders else { return json_hata(&mut yazici, 400, "ders kodu gerekli"); };
+            if !p.dersler.erisim(kod, &kimlik, true)? {
+                return json_hata(&mut yazici, 403, "bu dersten yalnızca öğretmeni ve yönetici belge silebilir");
+            }
+            match ders_belge_adi(&istek.sorgu).and_then(|ad| p.dersler.belge_sil(kod, &ad)) {
+                Ok(()) => json_cevap(&mut yazici, 200, &serde_json::json!({ "tamam": true })),
+                Err(e) => json_hata(&mut yazici, 400, format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/dersler" | "/api/ders/sil") | ("GET" | "PUT", "/api/ders/uyeler") => {
             json_hata(&mut yazici, 403, "ders ve üyeleri yalnızca yönetici düzenleyebilir")
         }
         ("GET", "/api/sohbetler") => {
@@ -385,6 +407,10 @@ fn ayar_islemi(w: &mut TcpStream, p: &Paylasilan, istek: &Istek, kimlik: &crate:
         "/api/hesap/sil" => {
             return match h.hesabi_sil(kimlik, &g.parola) {
                 Ok(()) => {
+                    // Hesap silindi; ders üyeliklerinin temizlenememesi silmeyi geri almaz
+                    if let Err(e) = p.dersler.kullaniciyi_cikar(&kimlik.id) {
+                        eprintln!("[ders] silinen hesabın üyelikleri kaldırılamadı: {e:#}");
+                    }
                     let silme = format!("Set-Cookie: {CEREZ}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0\r\n");
                     cevap_basliklarla(w, 200, "application/json; charset=utf-8", &silme, b"{\"tamam\":true}")
                 }

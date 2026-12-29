@@ -349,6 +349,31 @@ impl Hesaplar {
         }
     }
 
+    /// Silinen bir dersin bütün kullanıcılardaki sohbet kayıtlarını kaldırır.
+    /// Sohbet yazımlarıyla çakışmasın diye hesap kilidi altında çalışır.
+    pub fn ders_sohbetlerini_sil(&self, ders: &str) -> Result<usize> {
+        let _kilit = self.kilit()?;
+        let okuyucu = match std::fs::read_dir(self.klasor.join("sohbetler")) {
+            Ok(r) => r,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+            Err(e) => return Err(e.into()),
+        };
+        let mut silinen = 0;
+        for giris in okuyucu {
+            let giris = giris?;
+            // Bağlantılar (symlink) is_dir sayılmaz, atlanır
+            if !giris.file_type()?.is_dir() || !giris.file_name().to_string_lossy().ends_with("-dersler") {
+                continue;
+            }
+            match std::fs::remove_file(giris.path().join(format!("ders-{ders}.json"))) {
+                Ok(()) => silinen += 1,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+        Ok(silinen)
+    }
+
     fn sohbet_yolu(&self, kullanici_id: &str) -> PathBuf {
         // id sadece hex karakterlerden oluşur (biz ürettik), yol dışına çıkamaz
         self.klasor.join("sohbetler").join(format!("{kullanici_id}.json"))

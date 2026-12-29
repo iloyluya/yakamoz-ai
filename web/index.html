@@ -669,6 +669,10 @@
   .ders-kucuk, .ders-durum { font-size: 12px; color: var(--muted); }
   .ders-mini { border: 1px solid var(--line); background: var(--panel-2); color: var(--text); border-radius: 8px; padding: 5px 9px; cursor: pointer; }
   .ders-mini:hover { border-color: var(--accent); }
+  .ders-mini.tehlike { color: var(--bad); }
+  .ders-mini.tehlike:hover { border-color: var(--bad); }
+  .ders-belge-satir { display: flex; align-items: flex-start; gap: 10px; }
+  .ders-belge-satir > div { flex: 1; min-width: 0; }
   #ders-listesi { display: grid; gap: 3px; max-height: 31vh; overflow: auto; margin-top: 6px; }
   .ders-sec { display: grid; text-align: left; width: 100%; gap: 1px; padding: 7px 9px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; }
   .ders-sec[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-2); font-weight: 650; }
@@ -1015,6 +1019,7 @@
   <div class="ders-islemler">
     <button type="button" class="ders-mini" id="ders-yukle-ac" hidden>Not yükle</button>
     <button type="button" class="ders-mini" id="ders-uyeler-ac" hidden>Üyeleri yönet</button>
+    <button type="button" class="ders-mini tehlike" id="ders-sil" hidden>Dersi sil</button>
     <input type="file" id="ders-dosyalar" accept=".pdf,.txt,.md" multiple hidden>
   </div>
   <div class="ders-sekmeler" aria-label="Ders notu görünümü">
@@ -1147,7 +1152,8 @@ function bicimle(ham) {
   kapat();
   return html
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/\[(\d+)\]/g, '<span class="ref">$1</span>');
+    // Sadece tek başına duran [1] kaynak işaretidir; A[1], dizi[0] gibi indisler metin kalır
+    .replace(/(?<![\w\])])\[(\d+)\]/g, '<span class="ref">$1</span>');
 }
 
 // Servisin başa eklediği "notlarda yok" uyarısı metinden ayrılıp bant olarak gösterilir

@@ -64,7 +64,7 @@ struct Istatistik {
 /// Çıkarım işçisinin kuyruğundaki işler.
 enum Is {
     /// `yol`: sistem panelindeki yolculuk numarası
-    Sor { istek: SoruIstegi, cevap: SyncSender<Yanit>, omur: Arc<IstekOmru>, yol: u64 },
+    Sor { istek: Box<SoruIstegi>, cevap: SyncSender<Yanit>, omur: Arc<IstekOmru>, yol: u64 },
     Indeksle { sebep: &'static str },
     Kapat,
 }
@@ -122,7 +122,7 @@ impl Paylasilan {
         anyhow::ensure!(istek.resimler.len() <= 4, "bir mesaja en fazla 4 resim eklenebilir");
         let onunuzde = self.ist.kuyrukta.fetch_add(1, SeqCst);
         let yol = self.ist.gozlem.yolculuk_baslat(istek.kullanici_id.clone(), "Çıkarım isteği", onunuzde);
-        if let Err(e) = is_gonder(&self.is_tx, Is::Sor { istek, cevap: cevap_tx, omur: omur.clone(), yol }) {
+        if let Err(e) = is_gonder(&self.is_tx, Is::Sor { istek: Box::new(istek), cevap: cevap_tx, omur: omur.clone(), yol }) {
             self.ist.kuyrukta.fetch_sub(1, SeqCst);
             self.ist.gozlem.bitir(yol, Some(e.to_string()));
             return Err(e);
@@ -558,6 +558,7 @@ fn soru_cevapla(
 ) -> Result<()> {
     let SoruIstegi { soru, k, gecmis, ekler, resimler, kullanici_adi, kisilik, .. } = istek;
     let ad = kullanici_adi.as_deref();
+    let muhatap = rag::Muhatap { ad, tarz: kisilik, gecmis };
     let soru = soru.as_str();
     let ist = modeller.ist.clone();
     let g = &ist.gozlem;
@@ -594,7 +595,7 @@ fn soru_cevapla(
         g.adim(yol, "Yönlendirildi", format!("{} belge eklendi → notlarda arama yok", ekler.len()));
         let m = modeller.al(backend, a, Tur::Ders)?;
         g.uretim_basla(yol, "Ders");
-        return rag::ekli_cevap(m, backend, ad, kisilik, gecmis, soru, ekler, gonder);
+        return rag::ekli_cevap(m, backend, muhatap, soru, ekler, gonder);
     }
 
     // Önce sınıflandır: sohbet / dertleşme ise notlarda hiç arama (indeks olmasa da çalışır).
@@ -612,7 +613,7 @@ fn soru_cevapla(
     if sohbet {
         let m = modeller.al(backend, a, Tur::Sohbet)?;
         g.uretim_basla(yol, "Sohbet");
-        return rag::notsuz_cevap(m, backend, ad, kisilik, gecmis, soru, false, gonder);
+        return rag::notsuz_cevap(m, backend, muhatap, soru, false, gonder);
     }
     if istek.ders_id.is_some() && depo.is_none() {
         gonder("Bu derste henüz aramaya hazır bir not yok.");
@@ -644,39 +645,58 @@ fn soru_cevapla(
     if sonuclar.is_empty() {
         // İlgili not yok: genel bilgiyle cevap (başına "notlarda yok" uyarısı eklenir)
         g.uretim_basla(yol, "Ders (genel bilgi)");
-        return rag::notsuz_cevap(ders, backend, ad, kisilik, gecmis, soru, true, gonder);
+        return rag::notsuz_cevap(ders, backend, muhatap, soru, true, gonder);
     }
+    // Kanıt seçimi: adaylardan soruyu gerçekten cevaplayan pasajlar ayrı bir kısa çağrıyla seçilir
+    let t = Instant::now();
+    let devam = |_: &str| !omur.bitti() && !ist.kapaniyor.load(SeqCst);
+    let secilen = rag::kanit_sec(ders, backend, soru, &sonuclar, devam)?;
+    if secilen.is_empty() {
+        g.adim(yol, "Kanıt seçimi", format!("doğrudan cevap veren pasaj yok ({:.1} sn)", t.elapsed().as_secs_f32()));
+        if istek.ders_id.is_some() {
+            // Ders sohbeti yalnızca o dersin notlarına dayanır
+            gonder(rag::KANIT_BULUNAMADI);
+            return Ok(());
+        }
+        // Genel sohbet: benzer parça var ama soruyu cevaplamıyor -> genel bilgiyle, uyarıyla cevap
+        g.uretim_basla(yol, "Ders (genel bilgi)");
+        return rag::notsuz_cevap(ders, backend, muhatap, soru, true, gonder);
+    }
+    let etiketler: Vec<_> = secilen.iter().map(|s| s.parca.etiket()).collect();
+    g.adim(yol, "Kanıt seçimi", format!("{} ({:.1} sn)", etiketler.join(", "), t.elapsed().as_secs_f32()));
     g.uretim_basla(yol, "Ders");
-    let mut devam = |_: &str| !omur.bitti() && !ist.kapaniyor.load(SeqCst);
-    let Some(kaynak) = rag::kanit_sec(ders, backend, soru, &sonuclar, &mut devam)? else {
-        g.adim(yol, "Atıf kontrolü", "Soruyu destekleyen pasaj seçilmedi");
-        gonder(rag::KANIT_BULUNAMADI);
-        return Ok(());
-    };
-    let istem = rag::kanit_istemi(soru, kaynak);
+    let istem = rag::kanit_istemi(soru, &secilen);
     // Seçilen kişilik ders cevabının üslubunu da etkiler; ama notlara dayanma kuralı önceliklidir
     let sistem = match rag::tarz_talimati(kisilik).as_str() {
         "" => rag::SISTEM_TALIMATI.to_string(),
         t => format!("{}\n{t}\n(Bu üslup sadece anlatım biçimi içindir; notlara dayanma ve uydurmama kuralları her zaman önceliklidir.)", rag::SISTEM_TALIMATI),
     };
-    let metin = ders.uret_sohbet(backend, &sistem, gecmis, &istem, 512, devam)?;
-    let yanit = metin.trim();
-    if !yanit.is_empty() && rag::atif_numaralari(yanit).is_empty() {
-        g.adim(yol, "Atıf kontrolü", kaynak.parca.etiket());
-        if gonder(&format!("{yanit} [1]")) {
-            let _ = cevap.send(Yanit::Kaynaklar { liste: vec![KaynakBilgi {
-                no: 1,
-                etiket: kaynak.parca.etiket(),
-                skor: kaynak.skor,
-                belge: istek.ders_id.as_ref().map(|_| kaynak.parca.kaynak.clone()),
-                sayfa: Some(kaynak.parca.sayfa_bas),
-                pasaj: Some(kaynak.parca.metin.clone()),
-                anildi: Some(true),
-            }] });
-        }
-    } else {
-        g.adim(yol, "Atıf kontrolü", "Yanıt boş veya model kaynak numarası ekledi");
+    // Cevap üretilirken parça parça istemciye akar (streaming)
+    let metin = ders.uret_sohbet(backend, &sistem, gecmis, &istem, 512, gonder)?;
+    if omur.bitti() || ist.kapaniyor.load(SeqCst) {
+        return Ok(());
+    }
+    if metin.trim().is_empty() {
+        g.adim(yol, "Cevap", "model boş cevap üretti");
         gonder(rag::KANIT_BULUNAMADI);
+        return Ok(());
+    }
+    // Kaynak işaretlerini kod ekler: hangi pasajın kullanıldığı modele bırakılmaz
+    if gonder(&rag::kaynak_isaretleri(secilen.len())) {
+        let liste = secilen
+            .iter()
+            .enumerate()
+            .map(|(i, s)| KaynakBilgi {
+                no: i + 1,
+                etiket: s.parca.etiket(),
+                skor: s.skor,
+                belge: istek.ders_id.as_ref().map(|_| s.parca.kaynak.clone()),
+                sayfa: Some(s.parca.sayfa_bas),
+                pasaj: Some(s.parca.metin.clone()),
+                anildi: Some(true),
+            })
+            .collect();
+        let _ = cevap.send(Yanit::Kaynaklar { liste });
     }
     Ok(())
 }
