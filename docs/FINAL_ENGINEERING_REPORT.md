@@ -42,7 +42,7 @@ Tam sıralama ve kısmi seçim aynı girdide karşılaştırıldı. 100.000 sat�
 
 ## 11. Çözülemeyen problemler
 
-Native süreç çökmesine karşı worker izolasyonu, aktif CUDA yükünde gerçek GPU çıkarımı, native prefill iptali, Windows SID tabanlı CLI erişim denetimi ve özel dosya kasası doğrulanmadı. Tam Chaos Lab, model-aware scheduler, adaptif katman/KV yönetimi ve kalıcı hafıza uygulanmadı.
+Bu rapor ilk denetim turunu anlatır. Sonraki turlarda çözülenler: bekçi süreciyle native çökmeden sonra yeniden başlatma, PDF'lerin ayrı süreçte çözülmesi, ACL'li veri klasörüne dayanan CLI anahtarı (Windows kullanıcısı sınırı), oturum rotasyonu ve hatalı giriş kilidi, kesilebilir indeksleme ve etiketli setle eşik çapraz doğrulaması (bkz. [CHANGELOG](CHANGELOG.md)). Hâlâ açık: native prefill iptali ve özel dosya kasası. Tam Chaos Lab, model-aware scheduler, adaptif katman/KV yönetimi ve kalıcı hafıza uygulanmadı.
 
 ## 12. Sınırlamalar
 

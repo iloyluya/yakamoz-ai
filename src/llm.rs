@@ -95,7 +95,13 @@ impl Llm {
     /// Metin modelini diskten yükler.
     /// `gpu_katman`: GPU'ya taşınacak katman sayısı (0 = sadece CPU).
     pub fn yukle(backend: &LlamaBackend, yol: &Path, gpu_katman: u32) -> Result<Self> {
-        let params = LlamaModelParams::default().with_n_gpu_layers(gpu_katman);
+        // GPU'ya tam yüklemede mmap kapalı: ağırlıklar düz okumayla (yine işletim sisteminin
+        // dosya önbelleğinden) GPU'ya kopyalanır. Ölçüm (RTX 3050, ders <-> sohbet geçişi):
+        // model başına yükleme ~1,8 sn -> ~1,3 sn. CPU'da (gpu=0) mmap açık kalır; kapalı
+        // olsaydı ağırlıklar hem dosya önbelleğinde hem süreç belleğinde iki kez dururdu.
+        let params = LlamaModelParams::default()
+            .with_n_gpu_layers(gpu_katman)
+            .with_use_mmap(gpu_katman == 0);
         let model = LlamaModel::load_from_file(backend, yol, &params)
             .with_context(|| format!("model yüklenemedi: {}", yol.display()))?;
         let yasakli = cjk_tokenleri(&model);

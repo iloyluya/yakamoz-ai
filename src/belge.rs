@@ -99,16 +99,97 @@ pub fn sayfalari_coz(ad: &str, bayt: &[u8]) -> Result<Vec<String>> {
         .to_lowercase();
 
     if uzanti == "pdf" {
-        // pdf-extract bozuk PDF'lerde panik (panic) atabiliyor. Tüm programın çökmemesi
-        // için paniği yakalayıp normal bir hataya çeviriyoruz.
-        let sonuc = std::panic::catch_unwind(|| pdf_extract::extract_text_from_mem_by_pages(bayt));
-        match sonuc {
-            Ok(Ok(sayfalar)) => Ok(sayfalar),
-            Ok(Err(e)) => anyhow::bail!("PDF okunamadı ({ad}): {e}"),
-            Err(_) => anyhow::bail!("PDF ayrıştırıcı çöktü: {ad}"),
-        }
+        pdf_yalitilmis(ad, bayt)
     } else {
         Ok(vec![String::from_utf8_lossy(bayt).into_owned()])
+    }
+}
+
+/// Ayrı süreçteki PDF çözümü için süre sınırı. 189 sayfalık ders notları ~1 sn sürüyor.
+const PDF_SURE_SINIRI: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// PDF'i aynı programın gizli `pdf-coz` alt komutuyla AYRI bir süreçte çözer.
+///
+/// `catch_unwind` yalnızca Rust paniğini yakalar; bozuk bir PDF'in yol açtığı yığın taşması,
+/// abort ya da sonsuz döngü servisi (ve GPU'daki modelleri) birlikte düşürürdü. Alt süreç
+/// çökerse ya da süre sınırını aşarsa öldürülür, servis yalnızca bir hata görür.
+/// Testlerde ve `YAKAMOZ_PDF_SUREC=0` ile süreç içinde çözülür.
+fn pdf_yalitilmis(ad: &str, bayt: &[u8]) -> Result<Vec<String>> {
+    use std::io::{Read, Write};
+    use std::process::{Command, Stdio};
+    if cfg!(test) || std::env::var_os("YAKAMOZ_PDF_SUREC").is_some_and(|v| v == "0") {
+        return pdf_coz(ad, bayt);
+    }
+    let exe = std::env::current_exe().context("program yolu bulunamadı")?;
+    let mut komut = Command::new(exe);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        komut.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut cocuk = komut
+        .arg("pdf-coz")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("PDF süreci başlatılamadı")?;
+    // Giriş/çıkış ayrı thread'lerde: büyük dosyada boru tamponu dolup kilitlenmesin.
+    let mut girdi = cocuk.stdin.take().context("stdin yok")?;
+    let veri = bayt.to_vec();
+    let yazici = std::thread::spawn(move || {
+        let _ = girdi.write_all(&veri);
+    });
+    let mut cikis = cocuk.stdout.take().context("stdout yok")?;
+    let okuyucu = std::thread::spawn(move || {
+        let mut v = Vec::new();
+        let _ = cikis.read_to_end(&mut v);
+        v
+    });
+    let mut hata_akisi = cocuk.stderr.take().context("stderr yok")?;
+    let hata_okuyucu = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = hata_akisi.read_to_string(&mut s);
+        s
+    });
+
+    let bas = std::time::Instant::now();
+    let durum = loop {
+        if let Some(d) = cocuk.try_wait()? {
+            break d;
+        }
+        if bas.elapsed() > PDF_SURE_SINIRI {
+            let _ = cocuk.kill();
+            let _ = cocuk.wait();
+            anyhow::bail!(
+                "PDF {} sn içinde çözülemedi, atlandı: {ad}",
+                PDF_SURE_SINIRI.as_secs()
+            );
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    let _ = yazici.join();
+    let cikti = okuyucu.join().unwrap_or_default();
+    let hata = hata_okuyucu.join().unwrap_or_default();
+    if !durum.success() {
+        let neden = hata.lines().last().unwrap_or("").trim();
+        if neden.is_empty() {
+            anyhow::bail!("PDF ayrıştırıcı çöktü ({durum}): {ad}");
+        }
+        anyhow::bail!("PDF okunamadı ({ad}): {neden}");
+    }
+    serde_json::from_slice(&cikti).context("PDF sürecinin çıktısı çözülemedi")
+}
+
+/// PDF'i bu süreçte çözer (`pdf-coz` alt komutu ve testler kullanır).
+pub fn pdf_coz(ad: &str, bayt: &[u8]) -> Result<Vec<String>> {
+    // pdf-extract bozuk PDF'lerde panik atabiliyor; panik normal bir hataya çevrilir.
+    let sonuc = std::panic::catch_unwind(|| pdf_extract::extract_text_from_mem_by_pages(bayt));
+    match sonuc {
+        Ok(Ok(sayfalar)) => Ok(sayfalar),
+        Ok(Err(e)) => anyhow::bail!("PDF okunamadı ({ad}): {e}"),
+        Err(_) => anyhow::bail!("PDF ayrıştırıcı çöktü: {ad}"),
     }
 }
 

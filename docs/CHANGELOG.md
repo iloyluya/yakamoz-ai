@@ -1,5 +1,22 @@
 ﻿# Değişiklikler
 
+## Kalan eksikler turu
+
+- Kriz algılama: dolaylı ifadeler ("artık yokum bu dünyada", "herkese veda ediyorum", "ben olmasam herkes daha mutlu olur", "bu dünyadan gitmek istiyorum", "bir daha uyanmak istemiyorum") kelime listesine ve anlamsal örneklere eklendi. "yarın derste yokum", "sabah erken uyanmak istemiyorum" gibi gündelik kullanımlar alarm vermez. Davranış testinde önceden bilinen kaçak olan ifade artık zorunlu kontrol.
+- Kesilebilir indeksleme: indeksleme her 16 parçalık gömme grubundan önce kuyruğa bakar; soru gelince o ana kadarki parçalarla kısmi indeks yazar, soruyu cevaplar, sonra önbellekten devam eder. Ders durumu `kismi` iken ders aranabilir. Ortak indeks de aynı şekilde kesilir.
+- PDF süreç izolasyonu: PDF'ler `pdf-coz` alt komutuyla ayrı süreçte çözülür, 60 sn'de bitmezse süreç öldürülür.
+- Bekçi (`ders_asistani bekci`, `baslat.ps1` bunu kullanır): servis native bir çökmede yeniden başlar; bekçi ölürse servis stdin borusundan anlayıp kapanır.
+- CLI kimliği: NDJSON bağlantısı ilk satırda servisin `veri/cli.anahtar` dosyasına yazdığı anahtarı göndermek zorunda. Eski CLI istemcileri bağlanamaz (aynı exe ile gelen istemci uyumludur).
+- Veri klasörü: bağlantı (junction) denetimi ve ACL daraltma (kullanıcı + SYSTEM).
+- Hatalı giriş kilidi (5 hata → 30 sn, katlanarak en çok 15 dk) ve 24 saatlik oturum rotasyonu.
+- Model yükleme: GPU'ya tam yüklemede mmap kapalı; model başına yükleme ~1,8 sn → ~1,3 sn, ders ↔ sohbet geçişli konuşmada ilk parça 3,6 sn → 2,5 sn.
+- Ölçüm betiği cevap uzunluğunu ve akış hızını da yazar. Önceki turda ders sorularında toplam süre artmıştı; eski ve yeni sürüm aynı betikle karşılaştırıldı: akış hızı aynı (108 / 106 karakter/sn), yeni sürümün ders cevapları daha uzun (medyan 155 → 200 karakter). Artış yavaşlamadan değil cevap uzunluğundan.
+- Eşik çapraz doğrulaması (`scripts/esik_capraz.py`): her soru için eşik diğer 27 soruda seçildi; 28 katın 27'sinde yine 0,45 seçildi. Görülmemiş soru tahmini: recall 0,725, MRR 0,73, doğru boş dönme 0,89 (aynı sette ölçülen iyimser değerler 0,77 / 0,75 / 0,93).
+- Bilerek yapılmayanlar (bu tur sonunda kalan):
+  - Ders ve sohbet modeli 6 GB'a birlikte sığmıyor; geçişte model değişimi (~1,3 sn/model) kalıyor. Tek model (`--profil hafif` ya da aynı dosya) değişimi kaldırır, Türkçe sohbet kalitesi düşer.
+  - Sohbet modelinin ara sıra konuşmada olmayan bir şeyi uydurması modelin sınırıdır.
+  - Reranker, spekülatif kod çözme, HNSW, HTTPS ve paralel çıkarım dizileri için gerekçeler aşağıdaki turda.
+
 ## Performans, dayanıklılık ve güvenlik turu (teknik inceleme bulguları)
 
 - Kalıcı çıkarım bağlamı: model başına bir `LlamaContext` tutulur. Sohbet dizisinde (seq 0) önceki istemle ortak önek KV önbelleğinden kullanılır, yalnızca yeni kısım hesaplanır. Sınıflandırma ve kanıt seçimi gibi tek seferlik çağrılar ayrı dizide (seq 1) çalışır ve sohbet önbelleğini bozmaz. Önceden her çağrıda bağlam baştan kuruluyor, tüm istem yeniden işleniyordu.
@@ -22,8 +39,8 @@
   - Sohbet modelinin ara sıra konuşmada olmayan şeyleri uydurması: 8B modelin sınırı; istemle azaltıldı, kod tarafında çözülemez.
   - Paralel çıkarım dizileri: 6 GB GPU'da tek model ve tek işçi; ikinci dizi KV belleğini ikiye böler.
   - HTTPS: servis yalnızca 127.0.0.1'e bağlanır, trafik makineden çıkmaz.
-  - Çıkarım işçisini ayrı süreçte çalıştırmak (native çökme izolasyonu): mimari değişiklik, yol haritasında.
-  - Ders indekslemesi başladıktan sonra dosyalar arasında soruya yer açmak: yol haritasında.
+  - Çıkarım işçisini ayrı süreçte çalıştırmak (native çökme izolasyonu): mimari değişiklik, yol haritasında. (Sonraki turda bekçi süreciyle yapıldı.)
+  - Ders indekslemesi başladıktan sonra dosyalar arasında soruya yer açmak: yol haritasında. (Sonraki turda kesilebilir indekslemeyle yapıldı.)
 - `scripts/olcum.mjs` (gecikme, model yükleme, VRAM) ve `scripts/davranis.mjs` (hitap, sınıf, kriz, bağlam, kaynak desteği, imza) betikleri eklendi.
 - Etiketli gerçek ders veri seti (`docs/rag_ders_etiketli.json`, 28 soru) ile eşik ölçüldü; benzerlik eşiği 0,50'den 0,45'e indi (recall 0,71 → 0,77, korpus dışı sorularda boş dönme aynı).
 

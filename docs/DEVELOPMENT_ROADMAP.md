@@ -2,12 +2,15 @@
 
 | Öncelik | İş | Tamamlanma ölçütü |
 |---|---|---|
-| P0 | CLI kimliğini loopback'ten Windows SID sınırına taşı | Named pipe ACL ve eski CLI uyumluluğu |
-| P0 | Hesap veri köküne ACL ve reparse denetimi, oturum rotasyonu ve deneme kotası | Var olan hesaplarla sorunsuz giriş ve eşzamanlı parola/oturum testleri |
+| Tamamlandı | CLI kimliğini loopback'ten Windows kullanıcısı sınırına taşı | ACL'li `veri/cli.anahtar` ile; named pipe yerine dosya ACL'i kullanıldı (aynı güven sınırı, ek bağımlılık yok) |
+| Tamamlandı | Hesap veri köküne ACL ve reparse denetimi, oturum rotasyonu ve deneme kotası | Birim testi ve canlı deneme: 5 hatadan sonra kilit, 24 saatlik rotasyon, `icacls` çıktısı |
+| P2 | Deneme sayaçlarının kalıcı olması | Servis yeniden başlayınca sayaçlar sıfırlanıyor |
 | P1 | Ortak ders korpusunun yanında özel indeksler | Kullanıcılar arası erişim testleri, çift yönlü yedekleme/geri yükleme |
 | P1 | Prefill ve native yüklemede iptal, kabul thread'i ve worker yaşam döngüsü | Kopma, kapanış ve deadline ölçümleri |
-| P1 | PDF süreç izolasyonu (context budget ve model kimliğiyle snapshot ayrımı tamamlandı) | Bozuk belge senaryoları |
-| P1 | Ders indekslemesini dosyalar arasında bölmek (şu an soru varken başlamaz ama başladıktan sonra bitene kadar soruyu bekletir) | İndeksleme sırasında gelen sorunun ilk parça süresi |
+| Tamamlandı | PDF süreç izolasyonu | Ayrı alt süreç, 60 sn süre sınırı; gerçek 6 PDF ile indeksleme |
+| P2 | PDF alt sürecine bellek kotası (Windows Job Object) | Büyük bozuk PDF senaryosu |
+| Tamamlandı | İndekslemeyi soru için kesmek | 366 parçalık indeksleme sürerken gelen soru bir grubu bekledi (ilk parça 2,75 sn, önce ~25 sn) |
+| Tamamlandı | Native çökme izolasyonu (bekçi süreci) | Servis süreci zorla öldürüldü: 6,7 sn'de yeniden hazır; bekçi öldürülünce servis 1,2 sn'de kapandı |
 | P2 | Adaptive Runtime (ilk adım: `--profil` ve q8_0 KV tamamlandı) | Katman/KV/bağlam matrisi, kısmi GPU offload ölçümü |
 | P2 | Reranker ve spekülatif kod çözme | Ayrı küçük model indirilmesi gerekir; etiketli setle kalite ve gecikme ölçümü |
 | P3 | int8 vektör ve HNSW | 10.000 parçanın altında tam tarama <7 ms; gerçek korpus büyüyünce |

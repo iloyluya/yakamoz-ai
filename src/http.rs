@@ -156,7 +156,31 @@ pub fn isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
     let ders = ders.as_deref();
 
     match (istek.yontem.as_str(), istek.yol.as_str()) {
-        ("GET", "/api/ben") => json_cevap(&mut yazici, 200, &kimlik),
+        ("GET", "/api/ben") => {
+            // Sayfa her açıldığında çağrılır: eski oturum anahtarı burada yenisiyle değişir.
+            let yeni = istek
+                .oturum
+                .as_deref()
+                .map(|o| p.hesaplar.oturumu_yenile(o))
+                .transpose()?
+                .flatten();
+            let cerez = yeni
+                .map(|a| {
+                    format!(
+                        "Set-Cookie: {CEREZ}={a}; HttpOnly; SameSite=Strict; Path=/; Max-Age={}\r\n",
+                        30 * 24 * 3600
+                    )
+                })
+                .unwrap_or_default();
+            let govde = serde_json::to_vec(&kimlik)?;
+            cevap_basliklarla(
+                &mut yazici,
+                200,
+                "application/json; charset=utf-8",
+                &cerez,
+                &govde,
+            )
+        }
         ("GET", "/api/dersler") => json_cevap(&mut yazici, 200, &p.dersler.liste(&kimlik)?),
         ("POST", "/api/dersler") if kimlik.yonetici => {
             #[derive(serde::Deserialize)]

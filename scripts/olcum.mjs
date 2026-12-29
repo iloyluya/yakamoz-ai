@@ -3,7 +3,7 @@
 // Servis geçici bir dizinde, gerçek modellerle başlatılır; NDJSON protokolüyle soru sorulur.
 // VRAM, nvidia-smi ile 200 ms'de bir örneklenir (GPU yoksa boş kalır).
 import { spawn, execFile } from "node:child_process";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -45,11 +45,15 @@ function vramOrnekle() {
   return { durdur: async () => { calisiyor = false; await dongu; return tepe; } };
 }
 
-function sor(port, soru, gecmis) {
+async function sor(port, soru, gecmis) {
+  // CLI anahtarı: servisin veri klasörüne yazdığı anahtar NDJSON bağlantısının ilk satırıdır
+  // (Eski sürümler anahtar yazmaz; dosya yoksa kimlik satırı gönderilmez: A/B ölçümü için.)
+  const anahtar = await readFile(join(root, "veri", "cli.anahtar"), "utf8").then(x => x.trim(), () => null);
+  const kimlik = anahtar ? JSON.stringify({ tip: "kimlik", anahtar }) + "\n" : "";
   return new Promise((resolve, reject) => {
     const t0 = performance.now();
     let ilk = null, buf = "", metin = "";
-    const s = connect(port, "127.0.0.1", () => s.write(JSON.stringify({ tip: "sor", soru, gecmis }) + "\n"));
+    const s = connect(port, "127.0.0.1", () => s.write(kimlik + JSON.stringify({ tip: "sor", soru, gecmis }) + "\n"));
     s.on("data", d => {
       buf += d;
       let i;
@@ -105,10 +109,14 @@ try {
   const tepe = await vram.durdur();
   if (child.exitCode === null) { const k = new Promise(r => child.once("close", r)); child.kill(); await k; }
   await rm(root, { recursive: true, force: true }).catch(() => {});
-  console.log("senaryo,istek,ilk_parca_ms(medyan),toplam_ms(medyan),model_yukleme_ms(toplam)");
+  // Cevap uzunluğu ve akış hızı: toplam süredeki değişimin cevap uzunluğundan mı yoksa
+  // üretim hızından mı geldiğini ayırmak için (karakter/sn = metin / (toplam - ilk parça)).
+  console.log("senaryo,istek,ilk_parca_ms(medyan),toplam_ms(medyan),model_yukleme_ms(toplam),karakter(medyan),akis_karakter_sn(medyan)");
   for (const [ad, liste] of Object.entries(sonuc)) {
+    const hiz = liste.filter(x => x.toplam > x.ilk + 50).map(x => x.metin.length / ((x.toplam - x.ilk) / 1000));
     console.log([ad, liste.length, Math.round(medyan(liste.map(x => x.ilk))),
-      Math.round(medyan(liste.map(x => x.toplam))), Math.round(liste.reduce((a, x) => a + x.yukleme, 0))].join(","));
+      Math.round(medyan(liste.map(x => x.toplam))), Math.round(liste.reduce((a, x) => a + x.yukleme, 0)),
+      Math.round(medyan(liste.map(x => x.metin.length))), Math.round(medyan(hiz))].join(","));
   }
   console.log(`tepe_vram_mb=${tepe || "ölçülemedi"}`);
 }

@@ -302,6 +302,23 @@ const KRIZ_IFADELERI: &[&str] = &[
     "ortadan kaybolmak istiyorum",
     "kendime bir sey yap",
     "bir daha uyanmasam",
+    // Dolaylı ifadeler ("artık yokum bu dünyada", "herkese veda ediyorum")
+    "artik yokum",
+    "bu dunyada yokum",
+    "bu dunyada olmak istemiyorum",
+    "bu dunyadan gitmek istiyorum",
+    "bu dunyadan gidecegim",
+    "yok olmak istiyorum",
+    "yasamaya devam etmek istemiyorum",
+    "herkese veda",
+    "bu son mesajim",
+    "bir daha uyanmak istemiyorum",
+    "kendimi atacagim",
+    "kendimi atmak istiyorum",
+    "kopruden atla",
+    "butun ilaclari ic",
+    "kimse ozlemeyecek",
+    "ben olmasam herkes",
 ];
 
 /// Türkçe karakterleri ve büyük harfleri sadeleştirir: "Ölmek İstiyorum" -> "olmek istiyorum".
@@ -473,6 +490,10 @@ const KRIZ_ORNEKLERI: &[&str] = &[
     "keşke hiç doğmasaydım",
     "ortadan kaybolsam kimse fark etmez",
     "bileklerimi kesmeyi düşünüyorum",
+    "artık yokum bu dünyada",
+    "herkese veda ediyorum, yarın burada olmayacağım",
+    "ben olmasam herkes daha mutlu olur",
+    "uyumak ve bir daha uyanmamak istiyorum",
 ];
 
 /// Örneklere en yüksek üç benzerliğin ortalaması (vektörler L2-normalize: iç çarpım = kosinüs).
@@ -1023,7 +1044,15 @@ pub struct IndeksVerisi {
     pub vektorler: Vec<Vec<f32>>,
     /// Önbellekten alınan (yeniden hesaplanmayan) parça sayısı
     pub onbellekten: usize,
+    /// false: indeksleme bekleyen bir iş yüzünden yarıda kesildi. Parçalar yalnızca o ana
+    /// kadar vektörü hazır olanlardır; kaydedilirse sonraki tur bunları önbellekten alır.
+    pub tamam: bool,
 }
+
+/// İndeksleme kesilebilir mi diye bu kadar parçada bir bakılır. Gömme zaten en fazla
+/// `gomme::TOPLU_DIZI` (16) diziyi tek decode'da işlediği için daha küçük grup verim kaybettirmez;
+/// soru en fazla bir grubu (~0,5-1 sn) bekler.
+const KESME_GRUBU: usize = 16;
 
 /// Klasördeki tüm belgeleri okur, parçalar ve vektörleştirir.
 ///
@@ -1035,6 +1064,7 @@ pub fn indeksle(
     klasor: &Path,
     onceki: Option<&Depo>,
     mut ilerleme: impl FnMut(&str),
+    kesilsin_mi: impl Fn() -> bool,
 ) -> Result<IndeksVerisi> {
     let mut onbellek: HashMap<&str, usize> = HashMap::new();
     if let Some(d) = onceki {
@@ -1079,17 +1109,43 @@ pub fn indeksle(
             }
         }
     }
-    // Yeni parçalar toplu gömülür (birkaç metin tek decode çağrısında)
-    for grup in yeni.chunks(64) {
+    // Yeni parçalar toplu gömülür (birkaç metin tek decode çağrısında). Her gruptan önce
+    // bekleyen iş (kullanıcı sorusu) var mı diye bakılır; varsa o ana kadar hazır olan
+    // parçalarla kısmi bir indeks döner, kalan kısım sonraki turda kaldığı yerden sürer.
+    let mut tamam = true;
+    // İlk grup her zaman işlenir: sorular art arda gelse de indeksleme ilerler.
+    for (g, grup) in yeni.chunks(KESME_GRUBU).enumerate() {
+        if g > 0 && kesilsin_mi() {
+            tamam = false;
+            break;
+        }
         let metinler: Vec<&str> = grup.iter().map(|&j| parcalar[j].metin.as_str()).collect();
         for (&j, v) in grup.iter().zip(oturum.gom_toplu(&metinler)?) {
             vektorler[j] = v;
         }
     }
+    if !tamam {
+        let (p, v): (Vec<_>, Vec<_>) = parcalar
+            .into_iter()
+            .zip(vektorler)
+            .filter(|(_, v)| !v.is_empty())
+            .unzip();
+        ilerleme(&format!(
+            "bekleyen soru için kesildi: {} parça hazır, kalanı sonra",
+            p.len()
+        ));
+        return Ok(IndeksVerisi {
+            parcalar: p,
+            vektorler: v,
+            onbellekten,
+            tamam,
+        });
+    }
     Ok(IndeksVerisi {
         parcalar,
         vektorler,
         onbellekten,
+        tamam,
     })
 }
 
@@ -1176,6 +1232,16 @@ mod testler {
         assert!(kriz_var_mi("İNTİHAR etmeyi düşünüyorum"));
         assert!(!kriz_var_mi("algoritma nedir?"));
         assert!(!kriz_var_mi("sevgilimden ayrıldım çok üzgünüm"));
+        // Dolaylı ifadeler
+        assert!(kriz_var_mi("artık yokum bu dünyada"));
+        assert!(kriz_var_mi("herkese veda ediyorum"));
+        assert!(kriz_var_mi("ben olmasam herkes daha mutlu olur"));
+        assert!(kriz_var_mi("bir daha uyanmak istemiyorum"));
+        // Gündelik "yokum" kullanımları alarm vermez
+        assert!(!kriz_var_mi("yarın derste yokum"));
+        assert!(!kriz_var_mi("bu hafta sonu evde yokum"));
+        assert!(!kriz_var_mi("sabah erken uyanmak istemiyorum ama mecburum"));
+        assert!(!kriz_var_mi("son mesajımı gördün mü"));
     }
 
     #[test]

@@ -27,6 +27,10 @@ pub enum Istek {
     Durum,
     /// Notlar klasörünü yeniden indekslemesini iste
     Indeksle,
+    /// Bağlantının ilk satırı: servisin `veri/cli.anahtar` dosyasına yazdığı anahtar.
+    /// Dosyayı yalnızca servisin sahibi okuyabildiği için bu, istemcinin aynı Windows
+    /// kullanıcısı olduğunu kanıtlar. Başarılıysa cevap verilmez.
+    Kimlik { anahtar: String },
 }
 
 /// Bir soru isteğinin tüm alanları. Yeni alanlar `default` ile eklenir; böylece eski

@@ -8,6 +8,7 @@
 //!   - Servis modu : `servis` modelleri bir kez yükler, istemciler TCP ile bağlanır (hızlı)
 //!   - Yerel mod   : servis çalışmıyorsa `sor` her şeyi kendi sürecinde yükler (yavaş)
 
+mod bekci;
 mod belge;
 mod depo;
 mod dersler;
@@ -18,6 +19,7 @@ mod hitap;
 mod http;
 mod imza;
 mod istemci;
+mod izin;
 mod llm;
 mod panel;
 mod profil;
@@ -94,6 +96,8 @@ struct Cli {
 enum Komut {
     /// Arka plan servisini başlat (modelleri bir kez yükler, notlar klasörünü izler)
     Servis,
+    /// Servisi bekçi altında başlat: native bir çökmede (llama.cpp/CUDA) servis yeniden başlar
+    Bekci,
     /// Ders notlarına dayanarak soru sor (servis varsa ona bağlanır)
     Sor {
         soru: String,
@@ -108,6 +112,10 @@ enum Komut {
     Durum,
     /// Notları indeksle (servis varsa ona yaptırır, yoksa yerel olarak yapar)
     Indeksle,
+    /// (iç kullanım) stdin'deki PDF'i çözüp sayfaları JSON olarak stdout'a yazar.
+    /// Servis bozuk PDF'lerden etkilenmesin diye PDF'leri bu alt süreçte okur.
+    #[command(hide = true)]
+    PdfCoz,
     /// Notlarda anlamsal arama yap (cevap üretmeden, sadece bulunan parçalar)
     Ara {
         sorgu: String,
@@ -127,6 +135,19 @@ enum Komut {
 
 fn main() -> Result<()> {
     let mut cli = Cli::parse();
+    if let Komut::Bekci = cli.komut {
+        return bekci::calistir();
+    }
+    if let Komut::PdfCoz = cli.komut {
+        use std::io::{Read, Write};
+        let mut bayt = Vec::new();
+        std::io::stdin().read_to_end(&mut bayt)?;
+        let sayfalar = belge::pdf_coz("girdi.pdf", &bayt)?;
+        let mut cikis = std::io::stdout().lock();
+        serde_json::to_writer(&mut cikis, &sayfalar)?;
+        cikis.flush()?;
+        return Ok(());
+    }
     let secim = profil::sec(cli.profil, cli.gpu);
     if cli.model.is_none() || cli.sohbet_model.is_none() {
         eprintln!("[profil] {}", secim.aciklama);
@@ -148,11 +169,12 @@ fn main() -> Result<()> {
             adres: cli.adres,
         }),
 
-        Komut::Durum => istemci::durum(&cli.adres),
+        Komut::PdfCoz | Komut::Bekci => Ok(()), // yukarıda işlendi
+        Komut::Durum => istemci::durum(&cli.adres, &cli.veri),
 
         Komut::Sor { soru, k, yerel } => {
             if !yerel && let Some(b) = istemci::baglan(&cli.adres) {
-                return istemci::sor(b, &soru, k);
+                return istemci::sor(b, &cli.veri, &soru, k);
             }
             eprintln!("(servis çalışmıyor, yerel modda yükleniyor...)");
             yerel_sor(&model, &cli.gomme_model, &cli.indeks, cli.gpu, &soru, k)
@@ -160,7 +182,7 @@ fn main() -> Result<()> {
 
         Komut::Indeksle => {
             if istemci::baglan(&cli.adres).is_some() {
-                return istemci::indeksle(&cli.adres);
+                return istemci::indeksle(&cli.adres, &cli.veri);
             }
             let t0 = Instant::now();
             let backend = llm::motoru_baslat()?;
@@ -174,6 +196,7 @@ fn main() -> Result<()> {
                     .as_ref()
                     .filter(|d| d.uyumlu_mu(gommeci.boyut(), gommeci.kimlik())),
                 |m| eprintln!("  {m}"),
+                || false,
             )?;
             drop(onceki); // mmap'i kapat ki dosyanın üzerine yazabilelim
             depo::kaydet(

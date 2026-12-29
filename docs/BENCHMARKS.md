@@ -14,6 +14,28 @@ Servis geçici dizinde, 3 kısa notla başlatılır. Her senaryo geçmişi birik
 
 Tepe VRAM 5.989 MB → 5.717 MB. "Sonra": kalıcı bağlam ve ortak önek önbelleği, q8_0 KV, flash attention, gömmeyle sınıflandırma. Sohbette ilk parça 3,3 kat hızlandı: sınıflandırma için model çağrısı çoğu mesajda kalktı, önceki tur KV önbelleğinden geliyor. Ders senaryosunda toplam süre cevap uzunluğuna bağlıdır (istekler arası üretilen token sayısı değişiyor); ilk parça yakın. Kararlı durumda ders sorusu ilk parçası ~840 ms ölçüldü. Geçişli senaryoyu model takası belirliyor (iki 4-5 GB model 6 GB'a birlikte sığmıyor).
 
+### Eski ve yeni sürüm aynı betikle (kalan eksikler turu)
+
+Önceki turda ders sorularında toplam süre artmıştı ve sebebi ölçülmemişti. `fbadb43` ayrı klasörde derlendi; iki sürüm aynı `olcum.mjs` ile (cevap uzunluğu ve akış hızı sütunlarıyla) 2 tekrar ölçüldü. Akış hızı = karakter / (toplam − ilk parça).
+
+| Senaryo | Sürüm | İlk parça / toplam (ms) | Model yükleme (ms) | Cevap (karakter, medyan) | Akış (karakter/sn) |
+|---|---|---:|---:|---:|---:|
+| ders_ardisik | fbadb43 | 1.110 / 2.915 | 3.800 | 155 | 108 |
+| ders_ardisik | 0771c36 | 1.008 / 3.693 | 3.800 | 200 | 106 |
+| ders_ardisik | bu tur | 994 / 2.809 | 2.400 | 200 | 107 |
+| sohbet_ardisik | fbadb43 | 3.420 / 5.291 | 4.000 | 186 | 102 |
+| sohbet_ardisik | 0771c36 | 1.011 / 3.326 | 4.100 | 195 | 108 |
+| sohbet_ardisik | bu tur | 975 / 3.720 | 2.600 | 229 | 108 |
+| gecisli | fbadb43 | 4.145 / 7.474 | 15.600 | 244 | 108 |
+| gecisli | 0771c36 | 3.711 / 5.681 | 15.600 | 168 | 106 |
+| gecisli | bu tur | 2.512 / 4.666 | 10.100 | 164 | 103 |
+
+Tepe VRAM: 5.957 → 5.693 → 5.685 MB. Akış hızı üç sürümde aynı; ders cevaplarının toplam süresindeki artış cevapların uzamasından (155 → 200 karakter). "Bu tur"daki model yükleme düşüşü mmap'in kapatılmasından: tek tekrarlı A/B'de model başına ~1,8 sn → ~1,3 sn (geçişli senaryoda 7,4 → 5,3 sn). Toplam süreler cevap uzunluğuna bağlı olduğundan tek başına karşılaştırılmamalı.
+
+### Kesilebilir indeksleme
+
+366 parçalık yeni not indekslenirken gelen sohbet mesajı: indeksleme ilk gruptan sonra kesildi (33 parça, 1,8 sn), soru 2,75 sn'de ilk parçayı aldı. Önceden soru indekslemenin bitmesini (~25 sn) bekliyordu. Kesme grubu sonra 16 parçaya indirildi (gömme zaten 16 diziyi tek decode'da işliyor).
+
 f16 ve q8_0 KV aynı üretim hızını verdi (~33 token/sn); q8_0 tutuldu.
 
 ### Tek model (A/B)

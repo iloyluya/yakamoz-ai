@@ -1,0 +1,8 @@
+yöntem=hybrid soru=28 (korpus içi 23)
+tüm sette seçilen eşik=0.45: recall=0.768 mrr=0.750 bos_donme=0.929  (iyimser)
+çapraz doğrulama (LOO):        recall=0.725 mrr=0.732 bos_donme=0.893
+katlarda seçilen eşikler: 0.45×27, 0.55×1
+yöntem=vector soru=28 (korpus içi 23)
+tüm sette seçilen eşik=0.45: recall=0.746 mrr=0.714 bos_donme=0.929  (iyimser)
+çapraz doğrulama (LOO):        recall=0.736 mrr=0.714 bos_donme=0.929
+katlarda seçilen eşikler: 0.45×27, 0.50×1

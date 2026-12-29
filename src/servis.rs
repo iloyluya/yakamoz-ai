@@ -131,6 +131,8 @@ pub struct Paylasilan {
     is_tx: SyncSender<Is>,
     ist: Arc<Istatistik>,
     imzaci: Arc<crate::imza::Imzaci>,
+    /// NDJSON (CLI) bağlantılarının ilk satırda göndermesi gereken anahtar (bkz. izin.rs)
+    cli_anahtari: String,
 }
 
 /// Geçmişten imzası bu kullanıcıya ait olmayan asistan mesajlarını atar; atılanların sayısını
@@ -277,6 +279,9 @@ pub fn calistir(a: Ayarlar) -> Result<()> {
         kapaniyor: AtomicBool::new(false),
     });
     std::fs::create_dir_all(&a.notlar)?;
+    crate::izin::veri_kokunu_hazirla(&a.veri)?;
+    let cli_anahtari =
+        crate::izin::cli_anahtari_uret(&a.veri).context("CLI anahtarı yazılamadı")?;
     let hesaplar = crate::hesap::Hesaplar::ac(&a.veri).context("hesap verisi açılamadı")?;
     anyhow::ensure!(
         !a.veri.canonicalize()?.starts_with(a.notlar.canonicalize()?),
@@ -303,13 +308,18 @@ pub fn calistir(a: Ayarlar) -> Result<()> {
 
     // 3) Ctrl+C gelince düzgün kapan: işçiye "Kapat" gönder, accept'i uyandır
     {
-        let ist = ist.clone();
-        ctrlc::set_handler(move || {
-            eprintln!("\nKapanıyor...");
-            ist.kapaniyor.store(true, SeqCst);
-            // accept() bloklanmış bekliyor; kendimize bağlanarak onu uyandırıyoruz
-            let _ = TcpStream::connect_timeout(&uyandirma_adresi, Duration::from_secs(1));
-        })?;
+        let kapat = {
+            let ist = ist.clone();
+            move || {
+                eprintln!("\nKapanıyor...");
+                ist.kapaniyor.store(true, SeqCst);
+                // accept() bloklanmış bekliyor; kendimize bağlanarak onu uyandırıyoruz
+                let _ = TcpStream::connect_timeout(&uyandirma_adresi, Duration::from_secs(1));
+            }
+        };
+        ctrlc::set_handler(kapat.clone())?;
+        // Bekçi altında çalışıyorsak bekçi ölünce de aynı şekilde kapan (bkz. bekci.rs)
+        crate::bekci::bekciyi_izle(kapat);
     }
 
     // 4) Bağlantıları kabul et. Sadece 127.0.0.1: dışarıdan erişilemez (güvenlik).
@@ -323,6 +333,7 @@ pub fn calistir(a: Ayarlar) -> Result<()> {
         is_tx,
         ist: ist.clone(),
         imzaci,
+        cli_anahtari,
     });
 
     // Thread-per-connection modeli: her istemciye ayrı bir işletim sistemi thread'i.
@@ -420,6 +431,7 @@ fn baglanti_isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
 fn ndjson_isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
     let mut okuyucu = BufReader::new(SureliOkuyucu::yeni(baglanti.try_clone()?));
     let mut yazici = BufWriter::new(baglanti);
+    let mut dogrulandi = false;
 
     loop {
         okuyucu.get_mut().yenile();
@@ -437,7 +449,37 @@ fn ndjson_isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
             }
         };
 
+        // İlk satır CLI anahtarı olmalı; olmayan ya da yanlış olan bağlantı kapatılır.
+        let istek = match istek {
+            Istek::Kimlik { anahtar } => {
+                if !crate::izin::ayni_mi(&anahtar, &p.cli_anahtari) {
+                    std::thread::sleep(Duration::from_millis(200));
+                    protokol::yaz(
+                        &mut yazici,
+                        &Yanit::Hata {
+                            mesaj: "CLI anahtarı geçersiz".into(),
+                        },
+                    )?;
+                    return Ok(());
+                }
+                dogrulandi = true;
+                continue;
+            }
+            _ if !dogrulandi => {
+                protokol::yaz(
+                    &mut yazici,
+                    &Yanit::Hata {
+                        mesaj: "CLI anahtarı gerekli (servisle aynı kullanıcı ve --veri klasörü)"
+                            .into(),
+                    },
+                )?;
+                return Ok(());
+            }
+            i => i,
+        };
+
         match istek {
+            Istek::Kimlik { .. } => {}
             Istek::Sor(istek) => {
                 let mut istek = istek;
                 istek.kullanici_id = None;
@@ -534,7 +576,9 @@ fn cikarim_iscisi(
 
     // Mevcut indeksi aç; yoksa ya da notlar değiştiyse indeksle
     let mut depo = depo::Depo::ac(&a.indeks).ok();
-    if let Err(e) = yeniden_indeksle(
+    // Ortak indeks bir soru yüzünden yarıda kesildiyse işçi boşalınca tamamlanır.
+    let mut ortak_yarim = false;
+    match yeniden_indeksle(
         &mut oturum,
         &a,
         (gommeci.boyut(), gommeci.kimlik()),
@@ -543,17 +587,37 @@ fn cikarim_iscisi(
         "başlangıç",
         true,
     ) {
-        eprintln!("[indeks] hata: {e:#}");
+        Ok(tamam) => ortak_yarim = !tamam,
+        Err(e) => eprintln!("[indeks] hata: {e:#}"),
     }
     let _ = hazir_tx.send(Ok(()));
 
-    // Ana döngü: kuyruktan sırayla iş al. Kuyrukta soru varken ders indekslemesi başlamaz;
-    // ders indeksleri yalnızca işçi boştayken, birer birer kurulur.
+    // Ana döngü: kuyruktan sırayla iş al. Kuyrukta soru varken indeksleme başlamaz; başlamış
+    // bir indeksleme de her gömme grubundan önce kuyruğa bakar ve soru gelince kesilir.
+    // Kesilen indeks kısmi hâliyle kullanılır, işçi boşalınca kaldığı yerden sürer.
     loop {
         let is = match is_rx.try_recv() {
             Ok(is) => is,
             Err(mpsc::TryRecvError::Disconnected) => break,
             Err(mpsc::TryRecvError::Empty) => {
+                if ortak_yarim && !ist.kapaniyor.load(SeqCst) {
+                    match yeniden_indeksle(
+                        &mut oturum,
+                        &a,
+                        (gommeci.boyut(), gommeci.kimlik()),
+                        &mut depo,
+                        &ist,
+                        "devam",
+                        true,
+                    ) {
+                        Ok(tamam) => ortak_yarim = !tamam,
+                        Err(e) => {
+                            eprintln!("[indeks] hata: {e:#}");
+                            ortak_yarim = false;
+                        }
+                    }
+                    continue;
+                }
                 if !ist.kapaniyor.load(SeqCst)
                     && let Some(kod) = dersler.siradaki()
                 {
@@ -571,11 +635,11 @@ fn cikarim_iscisi(
                         false,
                     );
                     use crate::dersler::IndeksDurumu;
+                    let dolu = onceki.as_ref().is_some_and(|d| d.adet > 0);
                     let durum = match sonuc {
-                        Ok(()) if onceki.as_ref().is_some_and(|d| d.adet > 0) => {
-                            IndeksDurumu::Hazir
-                        }
-                        Ok(()) => IndeksDurumu::Bos,
+                        Ok(false) => IndeksDurumu::Kismi,
+                        Ok(true) if dolu => IndeksDurumu::Hazir,
+                        Ok(true) => IndeksDurumu::Bos,
                         Err(e) => {
                             eprintln!("[ders indeksi] {kod}: {e:#}");
                             IndeksDurumu::Hata
@@ -665,7 +729,7 @@ fn cikarim_iscisi(
                 );
             }
             Is::Indeksle { sebep } if !ist.kapaniyor.load(SeqCst) => {
-                if let Err(e) = yeniden_indeksle(
+                match yeniden_indeksle(
                     &mut oturum,
                     &a,
                     (gommeci.boyut(), gommeci.kimlik()),
@@ -674,7 +738,8 @@ fn cikarim_iscisi(
                     sebep,
                     true,
                 ) {
-                    eprintln!("[indeks] hata: {e:#}");
+                    Ok(tamam) => ortak_yarim = !tamam,
+                    Err(e) => eprintln!("[indeks] hata: {e:#}"),
                 }
             }
             Is::Indeksle { .. } => {}
@@ -1056,15 +1121,16 @@ fn yeniden_indeksle(
     ist: &Istatistik,
     sebep: &str,
     ortak: bool,
-) -> Result<()> {
+) -> Result<bool> {
     ist.indeksleniyor.store(true, SeqCst);
     let t = Instant::now();
-    let sonuc = (|| -> Result<()> {
+    let sonuc = (|| -> Result<bool> {
         let veri = rag::indeksle(
             oturum,
             &a.notlar,
             depo.as_ref().filter(|d| d.uyumlu_mu(boyut, kimlik)),
             |m| eprintln!("[indeks]   {m}"),
+            || ist.kuyrukta.load(SeqCst) > 0 || ist.kapaniyor.load(SeqCst),
         )?;
         let yeni = veri.parcalar.len() - veri.onbellekten;
 
@@ -1088,13 +1154,14 @@ fn yeniden_indeksle(
             ist.parca_sayisi.store(veri.parcalar.len(), SeqCst);
         }
         eprintln!(
-            "[indeks] ({sebep}) {} parça, {} yeni hesaplandı, {} önbellekten, {:.1} sn",
+            "[indeks] ({sebep}) {} parça{}, {} yeni hesaplandı, {} önbellekten, {:.1} sn",
             veri.parcalar.len(),
+            if veri.tamam { "" } else { " (kısmi)" },
             yeni,
             veri.onbellekten,
             t.elapsed().as_secs_f32()
         );
-        Ok(())
+        Ok(veri.tamam)
     })();
     ist.indeksleniyor.store(false, SeqCst);
     sonuc

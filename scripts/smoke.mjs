@@ -1,6 +1,7 @@
 ﻿import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { createServer, connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -62,7 +63,9 @@ try {
   assert.deepEqual(events.map(event => event.tip), ["parca", "bitti"]);
   console.log("fixed_sse_ms=" + Math.round(performance.now() - t));
   const ndjson = await new Promise((resolve, reject) => {
-    const socket = connect(port, "127.0.0.1", () => socket.write('{"tip":"durum"}\n'));
+    const anahtar = readFileSync(join(root, "veri", "cli.anahtar"), "utf8").trim();
+    const socket = connect(port, "127.0.0.1", () =>
+      socket.write(JSON.stringify({ tip: "kimlik", anahtar }) + '\n{"tip":"durum"}\n'));
     socket.setTimeout(3000, () => socket.destroy(new Error("NDJSON zaman aşımı")));
     socket.on("error", reject);
     let line = "";

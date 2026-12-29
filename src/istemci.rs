@@ -2,6 +2,7 @@
 
 use std::io::{BufReader, BufWriter, Write};
 use std::net::{TcpStream, ToSocketAddrs};
+use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
@@ -20,10 +21,17 @@ fn zorunlu_baglan(adres: &str) -> Result<TcpStream> {
     })
 }
 
+/// Bağlantının ilk satırı: servisin bu kullanıcıya yazdığı CLI anahtarı.
+fn kimlik_gonder(yazici: &mut impl Write, veri: &Path) -> Result<()> {
+    let anahtar = crate::izin::cli_anahtari_oku(veri)?;
+    protokol::yaz(yazici, &Istek::Kimlik { anahtar })
+}
+
 /// Soruyu servise gönderir, cevabı geldikçe ekrana yazar.
-pub fn sor(baglanti: TcpStream, soru: &str, k: usize) -> Result<()> {
+pub fn sor(baglanti: TcpStream, veri: &Path, soru: &str, k: usize) -> Result<()> {
     let mut okuyucu = BufReader::new(baglanti.try_clone()?);
     let mut yazici = BufWriter::new(baglanti);
+    kimlik_gonder(&mut yazici, veri)?;
     let istek = protokol::SoruIstegi {
         soru: soru.into(),
         k,
@@ -58,10 +66,11 @@ pub fn sor(baglanti: TcpStream, soru: &str, k: usize) -> Result<()> {
     bail!("servis bağlantıyı beklenmedik şekilde kapattı")
 }
 
-pub fn durum(adres: &str) -> Result<()> {
+pub fn durum(adres: &str, veri: &Path) -> Result<()> {
     let baglanti = zorunlu_baglan(adres)?;
     let mut okuyucu = BufReader::new(baglanti.try_clone()?);
     let mut yazici = BufWriter::new(baglanti);
+    kimlik_gonder(&mut yazici, veri)?;
     protokol::yaz(&mut yazici, &Istek::Durum)?;
     match protokol::oku::<Yanit>(&mut okuyucu)? {
         Some(Yanit::Durum {
@@ -88,17 +97,21 @@ pub fn durum(adres: &str) -> Result<()> {
             );
             Ok(())
         }
+        Some(Yanit::Hata { mesaj }) => bail!("servis hatası: {mesaj}"),
         diger => bail!("beklenmeyen yanıt: {diger:?}"),
     }
 }
 
-pub fn indeksle(adres: &str) -> Result<()> {
+pub fn indeksle(adres: &str, veri: &Path) -> Result<()> {
     let baglanti = zorunlu_baglan(adres)?;
     let mut okuyucu = BufReader::new(baglanti.try_clone()?);
     let mut yazici = BufWriter::new(baglanti);
+    kimlik_gonder(&mut yazici, veri)?;
     protokol::yaz(&mut yazici, &Istek::Indeksle)?;
-    if let Some(Yanit::Bilgi { mesaj }) = protokol::oku::<Yanit>(&mut okuyucu)? {
-        println!("{mesaj}");
+    match protokol::oku::<Yanit>(&mut okuyucu)? {
+        Some(Yanit::Bilgi { mesaj }) => println!("{mesaj}"),
+        Some(Yanit::Hata { mesaj }) => bail!("servis hatası: {mesaj}"),
+        _ => {}
     }
     Ok(())
 }

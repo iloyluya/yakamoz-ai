@@ -31,6 +31,9 @@ pub enum IndeksDurumu {
     Sirada,
     Isleniyor,
     Hazir,
+    /// İndeksleme bekleyen bir soru için yarıda kesildi: o ana kadarki parçalarla aranabilir,
+    /// işçi boşalınca kaldığı yerden devam eder.
+    Kismi,
     Hata,
 }
 
@@ -299,7 +302,7 @@ impl Dersler {
         let mut d = self.indeksler.lock().unwrap_or_else(|e| e.into_inner());
         let (kod, durum) = d
             .iter_mut()
-            .find(|(_, durum)| **durum == IndeksDurumu::Sirada)?;
+            .find(|(_, durum)| matches!(**durum, IndeksDurumu::Sirada | IndeksDurumu::Kismi))?;
         *durum = IndeksDurumu::Isleniyor;
         Some(kod.clone())
     }
@@ -315,7 +318,9 @@ impl Dersler {
     pub fn depoyu_ac(&self, kod: &str) -> Result<Option<crate::depo::Depo>> {
         match self.durum(kod) {
             IndeksDurumu::Bos => Ok(None),
-            IndeksDurumu::Hazir => Ok(Some(crate::depo::Depo::ac(&self.indeks(kod))?)),
+            IndeksDurumu::Hazir | IndeksDurumu::Kismi => {
+                Ok(Some(crate::depo::Depo::ac(&self.indeks(kod))?))
+            }
             IndeksDurumu::Sirada | IndeksDurumu::Isleniyor => {
                 anyhow::bail!("Ders notları hazırlanıyor. Hazır olduğunda tekrar sor.")
             }
@@ -500,7 +505,15 @@ mod testler {
         d.belge_yaz("yaz-305", "iki.txt", b"x", false).unwrap();
         d.tamamla("yaz-305", IndeksDurumu::Hazir);
         assert_eq!(d.durum("yaz-305"), IndeksDurumu::Sirada);
+        // Soru için yarıda kesilen indeks sırada kalır ama aranabilir sayılır
         d.siradaki();
+        d.tamamla("yaz-305", IndeksDurumu::Kismi);
+        assert_eq!(d.durum("yaz-305"), IndeksDurumu::Kismi);
+        assert_eq!(
+            d.siradaki().as_deref(),
+            Some("yaz-305"),
+            "kaldığı yerden sürer"
+        );
         d.tamamla("yaz-305", IndeksDurumu::Hazir);
         assert_eq!(d.durum("yaz-305"), IndeksDurumu::Hazir);
 

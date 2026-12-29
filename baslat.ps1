@@ -18,4 +18,5 @@ Start-Job -ScriptBlock {
     Start-Process "http://127.0.0.1:7878"
 } | Out-Null
 
-& $exe servis
+# bekci: servisi alt süreçte çalıştırır, native bir çökmede yeniden başlatır
+& $exe bekci

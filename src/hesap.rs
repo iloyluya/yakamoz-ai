@@ -29,6 +29,16 @@ use sha2::{Digest, Sha256};
 
 /// Oturum ömrü: 30 gün
 const OTURUM_OMRU_SN: u64 = 30 * 24 * 3600;
+/// Bu kadar eski bir oturum anahtarı bir sonraki `/api/ben` isteğinde yenisiyle değiştirilir
+/// (rotasyon): çalınmış eski bir anahtar en fazla bu süre işe yarar.
+const OTURUM_YENILEME_SN: u64 = 24 * 3600;
+/// Rotasyondan sonra eski anahtarın geçerli kaldığı süre (açık diğer sekmeler için).
+const ESKI_ANAHTAR_PAYI_SN: u64 = 60;
+/// Art arda bu kadar hatalı girişten sonra kullanıcı adı geçici olarak kilitlenir.
+const HATALI_GIRIS_SINIRI: u32 = 5;
+/// İlk kilit süresi; sonraki her hatalı denemede ikiye katlanır, en fazla 15 dakika.
+const ILK_KILIT_SN: u64 = 30;
+const EN_UZUN_KILIT_SN: u64 = 15 * 60;
 /// Bir kullanıcının sohbet dosyası en fazla bu kadar büyük olabilir
 pub const MAX_SOHBET_BAYT: usize = 20 * 1024 * 1024;
 
@@ -54,6 +64,16 @@ struct Kullanici {
 struct Oturum {
     kullanici_id: String,
     bitis: u64,
+    /// Anahtarın verildiği an. Eski kayıtlarda yok (0): ilk istekte yenilenir.
+    #[serde(default)]
+    verilis: u64,
+}
+
+/// Bir kullanıcı adı için art arda hatalı giriş sayısı ve kilidin bittiği an.
+#[derive(Clone, Copy, Default)]
+struct Deneme {
+    hata: u32,
+    kilit_bitis: u64,
 }
 
 /// Giriş yapmış kullanıcının dışarıya verilen bilgisi.
@@ -76,6 +96,8 @@ struct Durum {
 pub struct Hesaplar {
     klasor: PathBuf,
     durum: Mutex<Durum>,
+    /// Hatalı giriş sayaçları (bellekte; servis yeniden başlayınca sıfırlanır).
+    denemeler: Mutex<HashMap<String, Deneme>>,
 }
 
 fn simdi() -> u64 {
@@ -147,6 +169,7 @@ impl Hesaplar {
         let h = Self {
             klasor: klasor.to_path_buf(),
             durum: Mutex::new(durum),
+            denemeler: Mutex::new(HashMap::new()),
         };
         if degisti {
             let d = h.kilit()?;
@@ -236,8 +259,51 @@ impl Hesaplar {
     }
 
     /// Kullanıcı adı + parola doğruysa oturum başlatır.
+    /// Kullanıcı adı kilitliyse kalan saniye.
+    fn kilit_kalan(&self, ad: &str) -> Option<u64> {
+        let d = self.denemeler.lock().unwrap_or_else(|e| e.into_inner());
+        let bitis = d.get(ad)?.kilit_bitis;
+        let t = simdi();
+        (bitis > t).then(|| bitis - t)
+    }
+
+    /// Hatalı girişi sayar; sınır aşıldıysa kilidi başlatır/uzatır.
+    fn hatali_giris(&self, ad: &str) {
+        let mut d = self.denemeler.lock().unwrap_or_else(|e| e.into_inner());
+        if d.len() >= 4096 && !d.contains_key(ad) {
+            // Sınırsız büyümesin: kilidi bitmiş kayıtları at
+            let t = simdi();
+            d.retain(|_, x| x.kilit_bitis > t);
+        }
+        let x = d.entry(ad.to_string()).or_default();
+        x.hata += 1;
+        if x.hata >= HATALI_GIRIS_SINIRI {
+            let kat = (x.hata - HATALI_GIRIS_SINIRI).min(5);
+            let sure = (ILK_KILIT_SN << kat).min(EN_UZUN_KILIT_SN);
+            x.kilit_bitis = simdi() + sure;
+        }
+    }
+
     pub fn giris(&self, kullanici_adi: &str, parola: &str) -> Result<(String, Kimlik)> {
         let ad = kullanici_adi.trim().to_lowercase();
+        // Kilitliyken parola hiç denenmez: kaba kuvvet denemesi de Argon2 maliyeti de durur.
+        if let Some(kalan) = self.kilit_kalan(&ad) {
+            bail!("çok fazla hatalı deneme; {kalan} sn sonra tekrar dene");
+        }
+        let sonuc = self.giris_dene(&ad, parola);
+        match &sonuc {
+            Ok(_) => {
+                self.denemeler
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&ad);
+            }
+            Err(_) => self.hatali_giris(&ad),
+        }
+        sonuc
+    }
+
+    fn giris_dene(&self, ad: &str, parola: &str) -> Result<(String, Kimlik)> {
         let kullanici = self
             .kilit()?
             .kullanicilar
@@ -277,9 +343,38 @@ impl Hesaplar {
             Oturum {
                 kullanici_id: kullanici_id.to_string(),
                 bitis: simdi() + OTURUM_OMRU_SN,
+                verilis: simdi(),
             },
         );
         Ok(anahtar)
+    }
+
+    /// Oturum anahtarı `OTURUM_YENILEME_SN`'den eskiyse yenisini verir (rotasyon).
+    /// Eski anahtar kısa bir süre daha geçerli kalır; yeni anahtar çerezle tarayıcıya gider.
+    pub fn oturumu_yenile(&self, anahtar: &str) -> Result<Option<String>> {
+        let ozet = anahtar_ozeti(anahtar);
+        let t = simdi();
+        let eski = {
+            let d = self.kilit()?;
+            matches!(d.oturumlar.get(&ozet),
+                Some(o) if o.bitis > t && o.verilis + OTURUM_YENILEME_SN <= t)
+        };
+        if !eski {
+            return Ok(None);
+        }
+        self.guncelle(|d| {
+            let Some(o) = d.oturumlar.get_mut(&ozet) else {
+                return Ok(None);
+            };
+            // Başka bir istek aynı anda yenilediyse ikinci kez yenileme
+            if o.verilis + OTURUM_YENILEME_SN > t || o.bitis <= t {
+                return Ok(None);
+            }
+            o.bitis = o.bitis.min(t + ESKI_ANAHTAR_PAYI_SN);
+            o.verilis = t;
+            let kullanici = o.kullanici_id.clone();
+            Self::oturum_ekle(d, &kullanici).map(Some)
+        })
     }
 
     /// Oturum anahtarından kullanıcıyı bulur (geçersiz / süresi dolmuşsa None).
@@ -595,6 +690,48 @@ mod testler {
         assert!(
             !dosya.contains(&anahtar2),
             "oturum anahtarı diskte açık saklanmaz"
+        );
+        let _ = std::fs::remove_dir_all(klasor);
+    }
+
+    #[test]
+    fn hatali_girislerde_kilit_ve_oturum_rotasyonu() {
+        let klasor = gecici_klasor("kilit");
+        let h = Hesaplar::ac(&klasor).unwrap();
+        let (anahtar, _) = h.kayit("ayse", "Ayşe", "dogru123").unwrap();
+        for _ in 0..HATALI_GIRIS_SINIRI {
+            assert!(h.giris("ayse", "yanlis").is_err());
+        }
+        // Kilitliyken doğru parola da reddedilir
+        let e = h.giris("ayse", "dogru123").err().unwrap().to_string();
+        assert!(e.contains("çok fazla hatalı deneme"), "{e}");
+        // Kilit bitince doğru parola girer ve sayaç sıfırlanır
+        h.denemeler
+            .lock()
+            .unwrap()
+            .get_mut("ayse")
+            .unwrap()
+            .kilit_bitis = 0;
+        h.giris("ayse", "dogru123").unwrap();
+        assert!(!h.denemeler.lock().unwrap().contains_key("ayse"));
+
+        // Yeni anahtar yenilenmez; 24 saatten eskisi yenilenir, eskisi kısa süre geçerli kalır
+        assert!(h.oturumu_yenile(&anahtar).unwrap().is_none());
+        {
+            let mut d = h.durum.lock().unwrap();
+            d.oturumlar
+                .get_mut(&anahtar_ozeti(&anahtar))
+                .unwrap()
+                .verilis = 0;
+        }
+        let yeni = h.oturumu_yenile(&anahtar).unwrap().expect("yenilenmeli");
+        assert_ne!(yeni, anahtar);
+        assert!(h.dogrula(&yeni).is_some());
+        let eski_bitis = h.durum.lock().unwrap().oturumlar[&anahtar_ozeti(&anahtar)].bitis;
+        assert!(eski_bitis <= simdi() + ESKI_ANAHTAR_PAYI_SN);
+        assert!(
+            h.oturumu_yenile(&anahtar).unwrap().is_none(),
+            "aynı anahtar iki kez yenilenmez"
         );
         let _ = std::fs::remove_dir_all(klasor);
     }
