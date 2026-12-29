@@ -10,6 +10,7 @@
 
 mod belge;
 mod depo;
+mod dersler;
 mod dosya;
 mod gomme;
 mod hesap;
@@ -216,14 +217,20 @@ fn yerel_sor(
         println!();
         return Ok(());
     }
-    let istem = rag::istem_olustur(soru, &sonuclar);
+    let Some(kaynak) = rag::kanit_sec(&sohbet, &backend, soru, &sonuclar, |_| true)? else {
+        println!("{}", rag::KANIT_BULUNAMADI);
+        return Ok(());
+    };
+    let istem = rag::kanit_istemi(soru, kaynak);
 
     let t1 = Instant::now();
     eprintln!();
-    sohbet.uret(&backend, rag::SISTEM_TALIMATI, &istem, 512, llm::terminale_yaz)?;
-    println!("\n\nKaynaklar:");
-    for (i, s) in sonuclar.iter().enumerate() {
-        println!("  [{}] {} (benzerlik {:.2})", i + 1, s.parca.etiket(), s.skor);
+    let metin = sohbet.uret(&backend, rag::SISTEM_TALIMATI, &istem, 512, |_| true)?;
+    let yanit = metin.trim();
+    if !yanit.is_empty() && rag::atif_numaralari(yanit).is_empty() {
+        println!("{yanit} [1]\n\n[1] {}\n    {}", kaynak.parca.etiket(), kaynak.parca.metin);
+    } else {
+        println!("{}", rag::KANIT_BULUNAMADI);
     }
     eprintln!("\n[cevap {:.1} sn]", t1.elapsed().as_secs_f32());
     Ok(())

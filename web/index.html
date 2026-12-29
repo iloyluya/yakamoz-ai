@@ -660,6 +660,49 @@
     background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(14px); box-shadow: 0 24px 70px rgb(3 9 19 / .28);
   }
   @media (max-width: 860px) { aside { background: var(--panel); backdrop-filter: none; } #giris { background: transparent; } .kutu-logo { margin-bottom: 22px; } }
+  /* Ders alanı: seçim solda, sohbet ortada, not ve kaynak sağda. */
+  #dersler-kutu { padding: 0 13px 12px; border-bottom: 1px solid var(--line); }
+  #dersler-kutu[hidden], #ders-panel[hidden], #ders-baslik[hidden], #ders-ekle-ac[hidden],
+  #ders-yukle-ac[hidden], #ders-uyeler-ac[hidden], #ekle[hidden] { display: none; }
+  .ders-grup, .ders-panel-baslik, .ders-dialog-baslik { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .ders-grup h2, .ders-panel-baslik h2, .ders-dialog-baslik h2 { margin: 0; font-size: 14px; }
+  .ders-kucuk, .ders-durum { font-size: 12px; color: var(--muted); }
+  .ders-mini { border: 1px solid var(--line); background: var(--panel-2); color: var(--text); border-radius: 8px; padding: 5px 9px; cursor: pointer; }
+  .ders-mini:hover { border-color: var(--accent); }
+  #ders-listesi { display: grid; gap: 3px; max-height: 31vh; overflow: auto; margin-top: 6px; }
+  .ders-sec { display: grid; text-align: left; width: 100%; gap: 1px; padding: 7px 9px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; }
+  .ders-sec[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-2); font-weight: 650; }
+  .ders-sec:hover { background: var(--panel-2); }
+  .ders-sec span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body.ders-acik { grid-template-columns: 245px minmax(0, 1fr) 300px; }
+  body.ders-acik main { min-width: 0; }
+  #ders-baslik { display: flex; align-items: center; gap: 12px; padding: 14px 22px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  #ders-baslik strong { display: block; overflow-wrap: anywhere; }
+  #ders-notlar-ac, #ders-panel-kapat { display: none; }
+  #ders-panel { grid-column: 3; grid-row: 1; height: 100%; min-width: 0; overflow-y: auto; padding: 20px 16px; border-left: 1px solid var(--line); background: var(--panel); }
+  .ders-islemler, .ders-sekmeler { display: flex; flex-wrap: wrap; gap: 7px; margin: 16px 0 12px; }
+  .ders-sekmeler { border-bottom: 1px solid var(--line); padding-bottom: 9px; }
+  .ders-sekmeler [aria-pressed="true"] { color: var(--accent); border-color: var(--accent-2); background: var(--accent-soft); }
+  .ders-belge { border-bottom: 1px solid var(--line); padding: 10px 0; overflow-wrap: anywhere; }
+  .ders-belge a { display: block; color: var(--accent); font-size: 13px; }
+  .ders-pasaj { margin: 10px 0; padding: 0 0 0 10px; border-left: 2px solid var(--accent-2); color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
+  .ders-hata { color: var(--bad); }
+  #ders-panel-durum, .ders-dialog-durum { min-height: 1.3em; overflow-wrap: anywhere; }
+  .ders-dialog { color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 13px; padding: 19px; width: min(520px, calc(100% - 28px)); max-height: 80vh; overflow-y: auto; }
+  .ders-dialog::backdrop { background: rgb(0 0 0 / .6); }
+  .ders-form { display: grid; gap: 10px; margin-top: 15px; }
+  .ders-form label { display: grid; gap: 3px; font-size: 13px; }
+  .ders-form :is(input, select) { width: 100%; padding: 8px 10px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+  .ders-form .ders-mini { justify-self: start; }
+  .ders-uye { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  body.ders-acik main.surukleniyor .birak { display: none; }
+  @media (max-width: 1100px) {
+    body.ders-acik { grid-template-columns: 245px minmax(0, 1fr); }
+    #ders-panel { display: none; position: fixed; z-index: 12; inset: 0 0 0 auto; width: min(380px, 100%); box-shadow: var(--golge); }
+    body.ders-panel-acik #ders-panel, #ders-notlar-ac, #ders-panel-kapat { display: block; }
+    #ders-baslik { justify-content: space-between; }
+  }
+  @media (max-width: 860px) { body.ders-acik { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>
@@ -682,6 +725,11 @@
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
     Yeni sohbet
   </button>
+  <section id="dersler-kutu" aria-labelledby="dersler-baslik" hidden>
+    <div class="ders-grup"><h2 id="dersler-baslik">Dersler</h2><button type="button" class="ders-mini" id="ders-ekle-ac" hidden>Ders oluştur</button></div>
+    <div id="ders-listesi"></div>
+    <p class="ders-kucuk" id="ders-listesi-durum" role="status"></p>
+  </section>
   <nav id="gecmis" aria-label="Sohbet geçmişi"></nav>
   <div class="durum">
     <div id="baglanti" class="rozet gizli"></div>
@@ -933,6 +981,10 @@
     </button>
     <strong id="ust-baslik">Yakamoz AI</strong>
   </div>
+  <header id="ders-baslik" hidden>
+    <div><strong id="secili-ders-ad"></strong><span id="secili-ders-kod" class="ders-kucuk"></span></div>
+    <button type="button" id="ders-notlar-ac" class="ders-mini" aria-controls="ders-panel" aria-expanded="false">Ders notları</button>
+  </header>
 
   <div id="sohbet">
     <div class="ic" id="akis"></div>
@@ -958,6 +1010,39 @@
     <div>Dosyayı buraya bırak</div>
   </div>
 </main>
+<section id="ders-panel" aria-labelledby="ders-panel-baslik" hidden>
+  <div class="ders-panel-baslik"><h2 id="ders-panel-baslik">Ders notları</h2><button type="button" class="ders-mini" id="ders-panel-kapat">Kapat</button></div>
+  <div class="ders-islemler">
+    <button type="button" class="ders-mini" id="ders-yukle-ac" hidden>Not yükle</button>
+    <button type="button" class="ders-mini" id="ders-uyeler-ac" hidden>Üyeleri yönet</button>
+    <input type="file" id="ders-dosyalar" accept=".pdf,.txt,.md" multiple hidden>
+  </div>
+  <div class="ders-sekmeler" aria-label="Ders notu görünümü">
+    <button type="button" class="ders-mini" id="ders-tum-notlar" aria-pressed="true">Tüm notlar</button>
+    <button type="button" class="ders-mini" id="ders-kaynak" aria-pressed="false">Cevabın kaynağı</button>
+  </div>
+  <p id="ders-panel-durum" class="ders-kucuk" role="status"></p>
+  <div id="ders-panel-icerik"></div>
+</section>
+<dialog class="ders-dialog" id="ders-olustur-dialog" aria-labelledby="ders-olustur-baslik">
+  <div class="ders-dialog-baslik"><h2 id="ders-olustur-baslik">Ders oluştur</h2><button type="button" class="ders-mini" data-dialog-kapat>Kapat</button></div>
+  <form class="ders-form" id="ders-olustur-form">
+    <label>Ders adı<input name="ad" required maxlength="80" placeholder="Sistem Programlama"></label>
+    <label>Ders kodu<input name="kod" required minlength="2" maxlength="40" placeholder="yaz-305" autocapitalize="none"></label>
+    <button class="ders-mini" type="submit">Dersi oluştur</button>
+  </form>
+  <p class="ders-dialog-durum ders-kucuk" role="status"></p>
+</dialog>
+<dialog class="ders-dialog" id="ders-uyeler-dialog" aria-labelledby="ders-uyeler-baslik">
+  <div class="ders-dialog-baslik"><h2 id="ders-uyeler-baslik">Ders üyeleri</h2><button type="button" class="ders-mini" data-dialog-kapat>Kapat</button></div>
+  <form class="ders-form" id="ders-uyeler-form">
+    <label>Kayıtlı kullanıcı adı<input name="kullanici_adi" required autocapitalize="none"></label>
+    <label>Rol<select name="rol"><option value="ogretmen">Öğretmen</option><option value="ogrenci">Öğrenci</option></select></label>
+    <button type="submit" class="ders-mini">Üyeliği kaydet</button>
+  </form>
+  <p class="ders-dialog-durum ders-kucuk" role="status"></p>
+  <div id="ders-uye-liste"></div>
+</dialog>
 
 <template id="bos-sablon">
   <div class="bos" id="bos">
@@ -967,6 +1052,7 @@
   </div>
 </template>
 
+<script src="/ders.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const akis = $("akis"), sohbet = $("sohbet"), soruKutusu = $("soru"), gonder = $("gonder");
@@ -1013,23 +1099,24 @@ function baslikUret(mesajlar) {
 
 // Sunucuya kaydetme: art arda gelen değişiklikleri birleştirir (debounce), aynı anda
 // tek bir PUT isteği uçuşta olur; o sırada yeni değişiklik gelirse bitince tekrar yazar.
-let kayitZamanlayici = null, kayitSuruyor = false, kayitBekliyor = false;
+let kayitZamanlayici = null, kayitSirasi = Promise.resolve();
 function kaydet() {
   sohbetler = sohbetler.filter((s) => s.mesajlar.length);
   gecmisiCiz();
   clearTimeout(kayitZamanlayici);
   kayitZamanlayici = setTimeout(sunucuyaYaz, 300);
 }
-async function sunucuyaYaz() {
-  if (!kimlik) return;
-  if (kayitSuruyor) { kayitBekliyor = true; return; }
-  kayitSuruyor = true;
-  try {
-    const y = await fetch("/api/sohbetler", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sohbetler) });
-    if (y.status === 401) girisGoster();
-  } catch { /* servis kapalı: bir sonraki değişiklikte tekrar denenir */ }
-  kayitSuruyor = false;
-  if (kayitBekliyor) { kayitBekliyor = false; sunucuyaYaz(); }
+function sunucuyaYaz() {
+  if (!kimlik) return kayitSirasi;
+  const hesap = kimlik.id, hedef = dersYolu("/api/sohbetler"), govde = JSON.stringify(sohbetler);
+  kayitSirasi = kayitSirasi.then(async () => {
+    if (kimlik?.id !== hesap) return;
+    try {
+      const y = await fetch(hedef, { method: "PUT", headers: { "Content-Type": "application/json" }, body: govde });
+      if (y.status === 401 && kimlik?.id === hesap) girisGoster();
+    } catch { /* servis kapalı: bir sonraki değişiklikte tekrar denenir */ }
+  });
+  return kayitSirasi;
 }
 
 // --- Tema --------------------------------------------------------------------
@@ -1174,8 +1261,15 @@ function bosEkraniGoster() {
   const s = new Date().getHours();
   const selam = s < 6 ? "İyi geceler" : s < 12 ? "Günaydın" : s < 18 ? "İyi günler" : "İyi akşamlar";
   $("selam").textContent = kimlik?.gorunen_ad ? `${selam}, ${adGoster(kimlik.gorunen_ad)}!` : `${selam}!`;
-  onerileriCiz();
-  $("ust-baslik").textContent = "Yakamoz AI";
+  if (dersKodu) {
+    $("selam").textContent = seciliDers()?.ad || dersKodu.toUpperCase();
+    $("gruplar").classList.add("tek");
+    $("gruplar").innerHTML = '<p class="ders-kucuk">Bir konu sor veya dersin notlarını aç.</p>';
+  } else {
+    onerileriCiz();
+  }
+  $("ust-baslik").textContent = seciliDers()?.ad || "Yakamoz AI";
+  dersKaynakCiz();
 }
 
 function mesajKutusu(rol) {
@@ -1259,6 +1353,7 @@ function hepsiniCiz() {
   }
   $("ust-baslik").textContent = s.baslik;
   sohbet.scrollTop = sohbet.scrollHeight;
+  dersKaynakCiz();
 }
 
 // ---------------------------------------------------------------------------
@@ -1289,6 +1384,7 @@ function resimKucult(img, kenar, kalite) {
 }
 
 async function ekHazirla(dosya) {
+  if (dersKodu) return;
   const e = { id: yeniId(), ad: dosya.name || "yapistirilan.png", boyut: dosya.size, yukleniyor: true,
               tur: RESIM_TURLERI.test(dosya.type) ? "resim" : "belge" };
   if (e.tur === "belge" && !/\.(pdf|txt|md)$/i.test(e.ad)) {
@@ -1353,7 +1449,7 @@ function dugmeDurumu() {
   gonder.setAttribute("aria-label", "Gönder");
   const hazirlaniyor = bekleyenEkler.some((e) => e.yukleniyor);
   const gecerliEk = bekleyenEkler.some((e) => !e.hata && !e.yukleniyor);
-  gonder.disabled = hazirlaniyor || !(soruKutusu.value.trim() || gecerliEk);
+  gonder.disabled = dersDegisiyor || hazirlaniyor || !(soruKutusu.value.trim() || gecerliEk);
 }
 
 // Sunucuya gidecek geçmiş: sadece metin. Ekli mesajlarda ek adları da not edilir.
@@ -1366,7 +1462,7 @@ function gecmisHazirla(mesajlar) {
 
 async function sor(soru) {
   soru = soru.trim();
-  if (iptal || bekleyenEkler.some((e) => e.yukleniyor)) return;
+  if (iptal || dersDegisiyor || bekleyenEkler.some((e) => e.yukleniyor)) return;
   const ekler = bekleyenEkler.filter((e) => !e.hata);
   if (!soru && !ekler.length) return;
 
@@ -1416,7 +1512,7 @@ async function sor(soru) {
   const ciz = () => { if (aktifId === s.id && kutu.isConnected) asistanCiz(kutu, am, true); };
 
   try {
-    const yanit = await fetch("/api/sor", {
+    const yanit = await fetch(dersYolu("/api/sor"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ soru, gecmis, ekler: belgeler, resimler }),
@@ -1441,7 +1537,7 @@ async function sor(soru) {
         const altta = enAltta();
         if (y.tip === "kuyruk") { am.bekleme = `Sırada ${y.onunuzde} mesaj var`; ciz(); }
         else if (y.tip === "parca") { am.metin += y.metin; ciz(); }
-        else if (y.tip === "kaynaklar") { am.kaynaklar = y.liste; ciz(); }
+        else if (y.tip === "kaynaklar") { am.kaynaklar = y.liste; ciz(); if (aktifId === s.id) dersKaynakCiz(true); }
         else if (y.tip === "bitti") { am.sure = y.sure_ms; bitti = true; }
         else if (y.tip === "hata") { throw new Error(y.mesaj); }
         if (altta && aktifId === s.id) sohbet.scrollTop = sohbet.scrollHeight;
@@ -1458,6 +1554,7 @@ async function sor(soru) {
     delete am.bekleme;
     iptal = null;
     if (aktifId === s.id && kutu.isConnected) asistanCiz(kutu, am);
+    if (aktifId === s.id) dersKaynakCiz();
     s.guncel = Date.now();
     kaydet(); dugmeDurumu();
     soruKutusu.focus();
@@ -1537,6 +1634,7 @@ document.querySelectorAll("#giris .goz").forEach((b) => b.addEventListener("clic
 function girisGoster(hata = "") {
   if (iptal) iptal.abort();
   kimlik = null; sohbetler = []; aktifId = null;
+  dersOturumunuSifirla();
   $("ayarlar").hidden = true; paneliKapat();
   $("panel-ac").hidden = true;
   $("giris").hidden = false;
@@ -1918,6 +2016,8 @@ async function oturumuAc(k) {
 
   kimligiGoster();
   $("giris").hidden = true;
+  dersListesiniCiz();
+  dersleriYenile().catch(e => { $("ders-listesi-durum").textContent = e.message; });
   aktifId = [...sohbetler].sort((a, b) => b.guncel - a.guncel)[0]?.id ?? null;
   hepsiniCiz(); gecmisiCiz(); dugmeDurumu();
   soruKutusu.focus();
@@ -1935,6 +2035,7 @@ async function basla() {
   }
 }
 
+dersArayuzunuBaslat();
 dugmeDurumu();
 basla();
 durumGuncelle();

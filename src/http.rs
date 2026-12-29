@@ -41,6 +41,7 @@ use crate::servis::Paylasilan;
 /// Arayüz HTML'i derleme sırasında programın içine gömülür (include_str!).
 /// Böylece tek bir .exe dosyası yeterli olur, ayrı dosya dağıtmaya gerek kalmaz.
 const ARAYUZ: &str = include_str!("../web/index.html");
+const DERS_ARAYUZU: &str = include_str!("../web/ders.js");
 
 /// Yüklenebilecek en büyük dosya (bellek tüketimine karşı koruma).
 const MAX_YUKLEME: usize = 50 * 1024 * 1024;
@@ -79,6 +80,7 @@ pub fn isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
     // Herkese açık uç noktalar
     match (istek.yontem.as_str(), istek.yol.as_str()) {
         ("GET", "/") => return cevap(&mut yazici, 200, "text/html; charset=utf-8", ARAYUZ.as_bytes()),
+        ("GET", "/ders.js") => return cevap(&mut yazici, 200, "application/javascript; charset=utf-8", DERS_ARAYUZU.as_bytes()),
         ("GET", "/api/durum") => return json_cevap(&mut yazici, 200, &p.durum()),
         ("POST", "/api/kayit" | "/api/giris") => return hesap_islemi(&mut yazici, p, &istek),
         ("POST", "/api/cikis") => {
@@ -96,21 +98,61 @@ pub fn isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
     let Some(kimlik) = istek.oturum.as_deref().and_then(|o| p.hesaplar.dogrula(o)) else {
         return json_cevap(&mut yazici, 401, &serde_json::json!({ "hata": "giriş yapmalısın" }));
     };
+    let ders = if matches!(istek.yol.as_str(),
+        "/api/sohbetler" | "/api/sor" | "/api/belgeler" | "/api/yukle" | "/api/belge" | "/api/ders/uyeler"
+    ) {
+        match sorgu_degeri(&istek.sorgu, "ders").map(|d| {
+            yuzde_coz(d).and_then(|d| crate::dersler::ders_kodu(&d))
+        }).transpose() {
+            Ok(Some(kod)) if p.dersler.erisim(&kod, &kimlik, false)? => Some(kod),
+            Ok(Some(_)) => return json_hata(&mut yazici, 403, "bu derse erişimin yok"),
+            Ok(None) => None,
+            Err(e) => return json_hata(&mut yazici, 400, e.to_string()),
+        }
+    } else {
+        None
+    };
+    let ders = ders.as_deref();
 
     match (istek.yontem.as_str(), istek.yol.as_str()) {
         ("GET", "/api/ben") => json_cevap(&mut yazici, 200, &kimlik),
-        ("GET", "/api/sohbetler") => {
-            cevap(&mut yazici, 200, "application/json; charset=utf-8", &p.hesaplar.sohbetleri_oku(&kimlik)?)
+        ("GET", "/api/dersler") => json_cevap(&mut yazici, 200, &p.dersler.liste(&kimlik)?),
+        ("POST", "/api/dersler") if kimlik.yonetici => {
+            #[derive(serde::Deserialize)]
+            struct Govde { kod: String, ad: String }
+            let sonuc = serde_json::from_slice::<Govde>(&istek.govde).context("ders bilgisi geçersiz")
+                .and_then(|g| p.dersler.olustur(&g.kod, &g.ad));
+            match sonuc {
+                Ok(kod) => json_cevap(&mut yazici, 200, &serde_json::json!({ "kod": kod })),
+                Err(e) => json_hata(&mut yazici, 400, format!("{e:#}")),
+            }
         }
-        ("PUT", "/api/sohbetler") => match p.hesaplar.sohbetleri_yaz(&kimlik, &istek.govde) {
+        ("GET" | "PUT", "/api/ders/uyeler") if kimlik.yonetici => {
+            let Some(kod) = ders else { return json_hata(&mut yazici, 400, "ders kodu gerekli"); };
+            ders_uyeleri(&mut yazici, p, kod, &istek)
+        }
+        ("POST", "/api/dersler") | ("GET" | "PUT", "/api/ders/uyeler") => {
+            json_hata(&mut yazici, 403, "ders ve üyeleri yalnızca yönetici düzenleyebilir")
+        }
+        ("GET", "/api/sohbetler") => {
+            cevap(&mut yazici, 200, "application/json; charset=utf-8", &p.hesaplar.sohbetleri_oku(&kimlik, ders)?)
+        }
+        ("PUT", "/api/sohbetler") => match p.hesaplar.sohbetleri_yaz(&kimlik, ders, &istek.govde) {
             Ok(()) => json_cevap(&mut yazici, 200, &serde_json::json!({ "tamam": true })),
             Err(e) => json_cevap(&mut yazici, 400, &serde_json::json!({ "tamam": false, "hata": format!("{e:#}") })),
         },
         ("POST", "/api/hesap/ad" | "/api/hesap/kisilik" | "/api/hesap/parola" | "/api/hesap/oturumlar" | "/api/hesap/sil") => {
             ayar_islemi(&mut yazici, p, &istek, &kimlik)
         }
-        ("GET", "/api/belgeler") => json_cevap(&mut yazici, 200, &belgeleri_listele(&p.ayarlar.notlar)?),
-        ("POST", "/api/sor") => soru_akisi(&mut yazici, p, &istek.govde, &kimlik),
+        ("GET", "/api/belgeler") => {
+            let klasor = ders.map_or_else(|| p.ayarlar.notlar.clone(), |kod| p.dersler.notlar(kod));
+            json_cevap(&mut yazici, 200, &belgeleri_listele(&klasor)?)
+        }
+        ("GET", "/api/belge") => {
+            let Some(kod) = ders else { return json_hata(&mut yazici, 400, "ders kodu gerekli"); };
+            ders_belgesi(&mut yazici, &p.dersler.notlar(kod), &istek.sorgu)
+        }
+        ("POST", "/api/sor") => soru_akisi(&mut yazici, p, &istek.govde, &kimlik, ders),
         // Sistem paneli: sadece yönetici. Yetki sunucuda denetlenir; arayüzde bağlantının
         // gizlenmesi tek başına güvenlik sağlamaz (adres elle yazılabilir).
         ("GET", "/api/panel") if !kimlik.yonetici => {
@@ -123,6 +165,17 @@ pub fn isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
             Ok((ad, metin)) => json_cevap(&mut yazici, 200, &serde_json::json!({ "tamam": true, "ad": ad, "metin": metin })),
             Err(e) => json_cevap(&mut yazici, 400, &serde_json::json!({ "tamam": false, "hata": format!("{e:#}") })),
         },
+        ("POST", "/api/yukle") if ders.is_some() => {
+            let kod = ders.unwrap();
+            if !p.dersler.erisim(kod, &kimlik, true)? {
+                return json_hata(&mut yazici, 403, "bu derse yalnızca öğretmeni ve yönetici belge yükleyebilir");
+            }
+            let sonuc = ders_yukle(p, kod, &kimlik, &istek);
+            match sonuc {
+                Ok(ad) => json_cevap(&mut yazici, 200, &serde_json::json!({ "tamam": true, "ad": ad })),
+                Err(e) => json_hata(&mut yazici, 400, format!("{e:#}")),
+            }
+        }
         ("POST", "/api/yukle") if !kimlik.yonetici => {
             json_cevap(&mut yazici, 403, &serde_json::json!({ "hata": "ortak notlara yalnızca yönetici yazabilir" }))
         }
@@ -224,6 +277,78 @@ fn cevap_basliklarla(w: &mut impl Write, kod: u16, tur: &str, ek_basliklar: &str
 
 fn json_cevap(w: &mut impl Write, kod: u16, deger: &impl Serialize) -> Result<()> {
     cevap(w, kod, "application/json; charset=utf-8", &serde_json::to_vec(deger)?)
+}
+
+fn json_hata(w: &mut impl Write, kod: u16, hata: impl AsRef<str>) -> Result<()> {
+    json_cevap(w, kod, &serde_json::json!({ "hata": hata.as_ref() }))
+}
+
+fn sorgu_degeri<'a>(sorgu: &'a str, anahtar: &str) -> Option<&'a str> {
+    sorgu.split('&').filter_map(|p| p.split_once('='))
+        .find_map(|(k, v)| (k == anahtar).then_some(v))
+}
+
+fn ders_uyeleri(w: &mut TcpStream, p: &Paylasilan, kod: &str, istek: &Istek) -> Result<()> {
+    let hesaplar = p.hesaplar.kullanici_listesi()?;
+    if istek.yontem == "PUT" {
+        #[derive(serde::Deserialize)]
+        struct Govde { kullanici_adi: String, rol: Option<crate::dersler::Rol> }
+        let sonuc = (|| {
+            let g: Govde = serde_json::from_slice(&istek.govde).context("üye bilgisi geçersiz")?;
+            let hesap = hesaplar.iter().find(|h| h.kullanici_adi.eq_ignore_ascii_case(g.kullanici_adi.trim()))
+                .context("bu kullanıcı adıyla kayıtlı hesap bulunamadı")?;
+            anyhow::ensure!(!hesap.yonetici, "yöneticinin bütün derslere erişimi var");
+            p.dersler.uye_degistir(kod, &hesap.id, g.rol)
+        })();
+        if let Err(e) = sonuc {
+            return json_hata(w, 400, format!("{e:#}"));
+        }
+    }
+    let uyeler = p.dersler.uyeler(kod)?;
+    let liste: Vec<_> = hesaplar.iter().filter_map(|h| uyeler.get(&h.id).map(|rol| {
+        serde_json::json!({ "kullanici_adi": h.kullanici_adi, "gorunen_ad": h.gorunen_ad, "rol": rol })
+    })).collect();
+    json_cevap(w, 200, &liste)
+}
+
+fn ders_belge_adi(sorgu: &str) -> Result<String> {
+    let ad = yuzde_coz(sorgu_degeri(sorgu, "ad").context("dosya adı gerekli")?)?;
+    anyhow::ensure!(!ad.contains(['/', '\\']) && ad.len() <= 240, "geçersiz belge adı");
+    guvenli_ad(&ad)
+}
+
+fn ders_yukle(p: &Paylasilan, kod: &str, kimlik: &crate::hesap::Kimlik, istek: &Istek) -> Result<String> {
+    let ad = ders_belge_adi(&istek.sorgu)?;
+    let baytlar = &istek.govde;
+    if ad.to_ascii_lowercase().ends_with(".pdf") {
+        anyhow::ensure!(baytlar.starts_with(b"%PDF-"), "geçersiz PDF başlığı");
+    } else {
+        std::str::from_utf8(baytlar).context("metin dosyası UTF-8 olmalı")?;
+    }
+    let sayfalar = belge::sayfalari_coz(&ad, baytlar)?;
+    anyhow::ensure!(sayfalar.iter().any(|s| !s.trim().is_empty()),
+        "dosyadan metin çıkarılamadı (taranmış PDF olabilir)");
+    anyhow::ensure!(p.dersler.erisim(kod, kimlik, true)?, "ders yükleme yetkisi değişti");
+    let degistir = sorgu_degeri(&istek.sorgu, "degistir") == Some("1");
+    p.dersler.belge_yaz(kod, &ad, baytlar, degistir)?;
+    Ok(ad)
+}
+
+fn ders_belgesi(w: &mut TcpStream, notlar: &Path, sorgu: &str) -> Result<()> {
+    let ad = match ders_belge_adi(sorgu) {
+        Ok(ad) => ad,
+        Err(e) => return json_hata(w, 400, e.to_string()),
+    };
+    let yol = notlar.join(&ad);
+    let uygun = std::fs::symlink_metadata(&yol).is_ok_and(|m| m.is_file() && !belge::baglanti_mi(&m));
+    if !uygun { return json_hata(w, 404, "belge bulunamadı"); }
+    let mut dosya = std::fs::File::open(yol)?;
+    let boyut = dosya.metadata()?.len();
+    let tur = if ad.to_ascii_lowercase().ends_with(".pdf") { "application/pdf" } else { "text/plain; charset=utf-8" };
+    write!(w, "HTTP/1.1 200 OK\r\nContent-Type: {tur}\r\nContent-Length: {boyut}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nConnection: close\r\n\r\n")?;
+    std::io::copy(&mut dosya, w)?;
+    w.flush()?;
+    Ok(())
 }
 
 #[derive(serde::Deserialize, Default)]
@@ -339,7 +464,7 @@ fn panel_akisi(w: &mut TcpStream, p: &Paylasilan, oturum: &str, kimlik: &crate::
 
 /// Soruyu kuyruğa alır ve cevabı Server-Sent Events olarak akıtır.
 /// Gövde: {"soru": "...", "gecmis": [...], "ekler": [{ad, metin}], "resimler": ["base64"...]}
-fn soru_akisi(w: &mut TcpStream, p: &Paylasilan, govde: &[u8], kimlik: &crate::hesap::Kimlik) -> Result<()> {
+fn soru_akisi(w: &mut TcpStream, p: &Paylasilan, govde: &[u8], kimlik: &crate::hesap::Kimlik, ders: Option<&str>) -> Result<()> {
     let mut istek: SoruIstegi = match serde_json::from_slice(govde) {
         Ok(g) => g,
         Err(e) => return json_cevap(w, 400, &serde_json::json!({ "hata": e.to_string() })),
@@ -348,6 +473,12 @@ fn soru_akisi(w: &mut TcpStream, p: &Paylasilan, govde: &[u8], kimlik: &crate::h
     istek.kullanici_adi = Some(kimlik.gorunen_ad.clone());
     istek.kisilik = kimlik.kisilik.clone();
     istek.kullanici_id = Some(kimlik.id.clone());
+    if let Some(kod) = ders {
+        if !istek.ekler.is_empty() || !istek.resimler.is_empty() {
+            return json_hata(w, 400, "ders sohbetinde seçilen dersin notları kullanılır");
+        }
+        istek.ders_id = Some(kod.to_owned());
+    }
     if istek.soru.trim().is_empty() && istek.ekler.is_empty() && istek.resimler.is_empty() {
         return json_cevap(w, 400, &serde_json::json!({ "hata": "mesaj boş" }));
     }
@@ -403,6 +534,9 @@ struct BelgeBilgi {
 }
 
 fn belgeleri_listele(klasor: &Path) -> Result<Vec<BelgeBilgi>> {
+    if !klasor.try_exists()? {
+        return Ok(Vec::new());
+    }
     let mut liste: Vec<BelgeBilgi> = belge::dosyalari_bul(klasor)?
         .into_iter()
         .map(|yol| BelgeBilgi {

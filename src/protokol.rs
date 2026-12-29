@@ -55,6 +55,9 @@ pub struct SoruIstegi {
     /// Gönderen hesabın kimliği (sistem panelinde mesaj metnini sadece sahibine göstermek için)
     #[serde(skip)]
     pub kullanici_id: Option<String>,
+    /// Yalnızca yetkili HTTP yönlendirmesi tarafından atanır.
+    #[serde(skip)]
+    pub ders_id: Option<String>,
 }
 
 /// Mesaja eklenmiş bir belge.
@@ -111,6 +114,10 @@ pub struct KaynakBilgi {
     pub no: usize,
     pub etiket: String,
     pub skor: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub belge: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sayfa: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pasaj: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

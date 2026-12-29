@@ -339,6 +339,10 @@ impl Hesaplar {
             yoneticiyi_garantile(d);
             Ok(())
         })?;
+        match std::fs::remove_dir_all(self.klasor.join("sohbetler").join(format!("{}-dersler", k.id))) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
         match std::fs::remove_file(self.sohbet_yolu(&k.id)) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
             _ => Ok(()),
@@ -350,11 +354,24 @@ impl Hesaplar {
         self.klasor.join("sohbetler").join(format!("{kullanici_id}.json"))
     }
 
+    pub fn kullanici_listesi(&self) -> Result<Vec<Kimlik>> {
+        Ok(self.kilit()?.kullanicilar.iter().map(kimlik).collect())
+    }
+
+    fn sohbet_dosya_yolu(&self, kullanici_id: &str, ders: Option<&str>) -> PathBuf {
+        if let Some(ders) = ders {
+            self.klasor.join("sohbetler").join(format!("{kullanici_id}-dersler"))
+                .join(format!("ders-{ders}.json"))
+        } else {
+            self.sohbet_yolu(kullanici_id)
+        }
+    }
+
     /// Kullanıcının sohbetlerini ham JSON olarak döndürür (yoksa "[]").
-    pub fn sohbetleri_oku(&self, k: &Kimlik) -> Result<Vec<u8>> {
+    pub fn sohbetleri_oku(&self, k: &Kimlik, ders: Option<&str>) -> Result<Vec<u8>> {
         let d = self.kilit()?;
         anyhow::ensure!(d.kullanicilar.iter().any(|x| x.id == k.id), "kullanıcı bulunamadı");
-        match std::fs::read(self.sohbet_yolu(&k.id)) {
+        match std::fs::read(self.sohbet_dosya_yolu(&k.id, ders)) {
             Ok(b) => Ok(b),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(b"[]".to_vec()),
             Err(e) => Err(e.into()),
@@ -363,7 +380,7 @@ impl Hesaplar {
 
     /// Kullanıcının sohbetlerini kaydeder. İçerik istemcinin biçimindedir; sunucu sadece
     /// geçerli bir JSON dizisi olduğunu ve boyut sınırını denetler.
-    pub fn sohbetleri_yaz(&self, k: &Kimlik, govde: &[u8]) -> Result<()> {
+    pub fn sohbetleri_yaz(&self, k: &Kimlik, ders: Option<&str>, govde: &[u8]) -> Result<()> {
         if govde.len() > MAX_SOHBET_BAYT {
             bail!("sohbet kaydı çok büyük");
         }
@@ -373,7 +390,11 @@ impl Hesaplar {
         }
         let d = self.kilit()?;
         anyhow::ensure!(d.kullanicilar.iter().any(|x| x.id == k.id), "kullanıcı bulunamadı");
-        atomik_yaz(&self.sohbet_yolu(&k.id), govde)
+        let yol = self.sohbet_dosya_yolu(&k.id, ders);
+        if let Some(klasor) = yol.parent() {
+            std::fs::create_dir_all(klasor)?;
+        }
+        atomik_yaz(&yol, govde)
     }
 }
 
@@ -464,7 +485,7 @@ mod testler {
         assert!(h.dogrula(&a3).is_none());
 
         // Hesap silme: parola ister, sonra her şey gider
-        h.sohbetleri_yaz(&k, b"[1]").unwrap();
+        h.sohbetleri_yaz(&k, None, b"[1]").unwrap();
         assert!(h.hesabi_sil(&k, "yanlis").is_err());
         h.hesabi_sil(&k, "yeni456").unwrap();
         assert!(h.dogrula(&a1).is_none());
@@ -488,11 +509,14 @@ mod testler {
         let klasor = gecici_klasor("sohbet");
         let h = Hesaplar::ac(&klasor).unwrap();
         let (_, k) = h.kayit("ayse", "", "parola1").unwrap();
-        assert_eq!(h.sohbetleri_oku(&k).unwrap(), b"[]");
-        h.sohbetleri_yaz(&k, br#"[{"id":"x","mesajlar":[]}]"#).unwrap();
-        assert!(String::from_utf8(h.sohbetleri_oku(&k).unwrap()).unwrap().contains("\"x\""));
-        assert!(h.sohbetleri_yaz(&k, b"{}").is_err(), "dizi olmayan reddedilir");
-        assert!(h.sohbetleri_yaz(&k, b"bozuk").is_err());
+        assert_eq!(h.sohbetleri_oku(&k, None).unwrap(), b"[]");
+        h.sohbetleri_yaz(&k, None, br#"[{"id":"x","mesajlar":[]}]"#).unwrap();
+        assert!(String::from_utf8(h.sohbetleri_oku(&k, None).unwrap()).unwrap().contains("\"x\""));
+        h.sohbetleri_yaz(&k, Some("yaz-305"), b"[1]").unwrap();
+        assert_eq!(h.sohbetleri_oku(&k, Some("yaz-305")).unwrap(), b"[1]");
+        assert_eq!(h.sohbetleri_oku(&k, Some("yaz-315")).unwrap(), b"[]");
+        assert!(h.sohbetleri_yaz(&k, None, b"{}").is_err(), "dizi olmayan reddedilir");
+        assert!(h.sohbetleri_yaz(&k, None, b"bozuk").is_err());
         let _ = std::fs::remove_dir_all(klasor);
     }
 

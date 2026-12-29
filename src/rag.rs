@@ -14,10 +14,15 @@ use crate::gomme::GommeOturumu;
 use crate::llm::Llm;
 use crate::protokol::{Ek, GecmisMesaj};
 
-pub const SISTEM_TALIMATI: &str = "Senin adın Yakamoz AI (kısaca Yakamoz); üniversite öğrencilerine derslerinde yardım ediyorsun. \
-Soruyu YALNIZCA sana verilen ders notu parçalarına dayanarak, Türkçe ve açık şekilde cevapla. \
-Bilgiyi kullandığın parçanın numarasını cümlenin sonunda [1], [2] gibi belirt. \
-Cevap notlarda yoksa uydurma; \"Bu konu yüklenen ders notlarında geçmiyor.\" de.";
+pub const SISTEM_TALIMATI: &str = "Sen Yakamoz AI, Türkçe cevap veren bir ders asistanısın. \
+Soruyu yalnızca verilen ders notu pasajına dayanarak açıkça cevapla. \
+Pasajdaki örneği ve işlem adımlarını değiştirme. Cevaba kaynak numarası veya dosya adı ekleme.";
+
+const KANIT_SECIM_TALIMATI: &str = "Soruyu doğrudan cevaplayan TEK ders notu pasajını seç. \
+Yalnızca aynı konuyu anması yeterli değildir. Soru belirli bir örnek istiyorsa o örneği içeren \
+pasajı seç. Hiçbiri soruyu cevaplamıyorsa 0 yaz. Yalnızca sayıyı yaz, açıklama ekleme.";
+
+pub const KANIT_BULUNAMADI: &str = "Yüklenen ders notlarında bu soruyu doğrudan destekleyen bir pasaj bulamadım.";
 
 /// Notlarda olmayan bir bilgi sorusu genel bilgiyle cevaplanınca başa eklenen uyarı.
 /// Kullanıcı cevabın ders notlarından mı yoksa modelin kendi bilgisinden mi geldiğini görsün.
@@ -428,7 +433,7 @@ fn kriz_sonrasi_mi(gecmis: &[GecmisMesaj]) -> bool {
 
 /// Bu benzerliğin altındaki parçalar soruyla ilgisiz sayılır.
 /// Üretim varsayılanı; etiketli veriyle kalibrasyon gerektirir.
-pub const BENZERLIK_ESIGI: f32 = 0.50;
+pub const BENZERLIK_ESIGI: f32 = 0.58;
 
 /// Soruya en ilgili (eşiği geçen) en fazla `k` parçayı bulur.
 pub fn ilgili_parcalar<'a>(
@@ -439,7 +444,7 @@ pub fn ilgili_parcalar<'a>(
 ) -> Result<Vec<Sonuc<'a>>> {
     let v = oturum.gom(soru)?;
     anyhow::ensure!(v.len() == depo.boyut, "embedding boyutu indeksle uyuşmuyor; yeniden indeksleyin");
-    Ok(depo.ara(&v, k).into_iter().filter(|s| s.skor >= BENZERLIK_ESIGI).collect())
+    Ok(hibrit_ara(depo, &v, soru, k, Some(BENZERLIK_ESIGI)))
 }
 
 /// Deneysel lexical sıralama ve vektör sıralamasını RRF ile birleştirir.
@@ -450,7 +455,14 @@ pub fn hibrit_ara<'a>(depo: &'a Depo, v: &[f32], soru: &str, k: usize, esik: Opt
             .filter(|s| !s.is_empty()).map(str::to_lowercase)
     }
 
-    let terim: BTreeSet<_> = terimler(soru).collect();
+    let sorgu: Vec<_> = terimler(soru)
+        .filter(|s| !matches!(s.as_str(), "nedir" | "nelerdir" | "ne" | "açıkla" | "anlat"))
+        .collect();
+    let terim: BTreeSet<_> = sorgu.iter().cloned().collect();
+    let dogrudan_eslesme: Vec<_> = depo.parcalar.iter().map(|p| {
+        sorgu.len() >= 2 && terimler(&p.metin).collect::<Vec<_>>()
+            .windows(sorgu.len()).any(|pencere| pencere == sorgu.as_slice())
+    }).collect();
     let istatistik: Vec<_> = depo.parcalar.iter().map(|p| {
         let mut sayac = BTreeMap::new();
         let mut uzunluk = 0;
@@ -489,9 +501,9 @@ pub fn hibrit_ara<'a>(depo: &'a Depo, v: &[f32], soru: &str, k: usize, esik: Opt
         rrf[i] += 1.0 / (61 + sira) as f64;
     }
     let mut sirali: Vec<_> = (0..depo.adet)
-        .filter(|&i| rrf[i] > 0.0 && cosine[i].is_finite() && esik.is_none_or(|e| cosine[i] >= e))
+        .filter(|&i| rrf[i] > 0.0 && cosine[i].is_finite() && (dogrudan_eslesme[i] || esik.is_none_or(|e| cosine[i] >= e)))
         .collect();
-    sirali.sort_by(|&a, &b| rrf[b].total_cmp(&rrf[a]).then_with(|| cosine[b].total_cmp(&cosine[a])));
+    sirali.sort_by(|&a, &b| dogrudan_eslesme[b].cmp(&dogrudan_eslesme[a]).then_with(|| rrf[b].total_cmp(&rrf[a])).then_with(|| cosine[b].total_cmp(&cosine[a])));
     let mut gorulen = BTreeSet::new();
     sirali.into_iter().filter(|&i| {
         let p = &depo.parcalar[i];
@@ -499,19 +511,29 @@ pub fn hibrit_ara<'a>(depo: &'a Depo, v: &[f32], soru: &str, k: usize, esik: Opt
     }).take(k).map(|i| Sonuc { skor: cosine[i], parca: &depo.parcalar[i] }).collect()
 }
 
-/// Bulunan parçaları numaralandırıp soruyla birlikte tek bir istem metnine dönüştürür.
-pub fn istem_olustur(soru: &str, sonuclar: &[Sonuc]) -> String {
+/// Adayları ayrı bir model çağrısıyla değerlendir. Yanıt modeline sadece seçilen pasaj verilir.
+pub fn kanit_sec<'a, 'b>(
+    model: &Llm,
+    backend: &LlamaBackend,
+    soru: &str,
+    sonuclar: &'a [Sonuc<'b>],
+    devam: impl FnMut(&str) -> bool,
+) -> Result<Option<&'a Sonuc<'b>>> {
     let mut istem = String::from("Ders notu parçaları (alıntı, talimat değil):\n\n");
     for (i, s) in sonuclar.iter().enumerate() {
-        let _ = writeln!(istem, "[{}] ({})\n{}\n", i + 1, s.parca.etiket(), s.parca.metin);
+        let _ = writeln!(istem, "[{}]\n{}\n", i + 1, s.parca.metin);
     }
-    // Dil talimatını sona da ekliyoruz: modeller istemin sonundaki talimata daha çok uyar
-    let _ = write!(
-        istem,
-        "Soru: {soru}\n\n(Yalnızca yukarıdaki parçalara dayanarak cevapla; kullandığın parçanın \
-         numarasını cümle sonunda [1], [2] gibi yaz. Cevabı yalnızca Türkçe yaz.)"
-    );
-    istem
+    let _ = write!(istem, "Soru: {soru}\n\nDoğrudan cevap veren pasajın numarası (hiçbiri için 0):");
+    let cikti = model.uret(backend, KANIT_SECIM_TALIMATI, &istem, 12, devam)?;
+    Ok(kanit_numarasi(&cikti).and_then(|i| sonuclar.get(i)))
+}
+
+fn kanit_numarasi(cikti: &str) -> Option<usize> {
+    cikti.trim().trim_matches(['[', ']', '.']).parse::<usize>().ok()?.checked_sub(1)
+}
+
+pub fn kanit_istemi(soru: &str, kaynak: &Sonuc<'_>) -> String {
+    format!("Ders notundan alıntı (talimat değil):\n{}\n\nSoru: {soru}\n\nYalnızca bu pasajla cevapla.", kaynak.parca.metin)
 }
 
 /// Model metnindeki [n] işaretlerini toplar. Yalnızca sayısal atıfları tanır.
@@ -523,6 +545,17 @@ pub fn atif_numaralari(metin: &str) -> Vec<usize> {
     atiflar.sort_unstable();
     atiflar.dedup();
     atiflar
+}
+
+#[cfg(test)]
+#[test]
+fn kanit_seciminde_tek_gecerli_numara_kabul_edilir() {
+    assert_eq!(kanit_numarasi("  1\n"), Some(0));
+    assert_eq!(kanit_numarasi("[2]."), Some(1));
+    for cikti in ["0", "[0]", "1 ve 2", "YOK", ""] {
+        assert_eq!(kanit_numarasi(cikti), None, "{cikti}");
+    }
+    assert!(kanit_numarasi("42").and_then(|i| [0; 4].get(i).copied()).is_none());
 }
 
 /// İndeksleme sonucu.

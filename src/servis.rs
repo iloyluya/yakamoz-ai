@@ -106,6 +106,7 @@ impl Drop for CevapAkisi {
 pub struct Paylasilan {
     pub ayarlar: Ayarlar,
     pub hesaplar: crate::hesap::Hesaplar,
+    pub dersler: Arc<crate::dersler::Dersler>,
     is_tx: SyncSender<Is>,
     ist: Arc<Istatistik>,
 }
@@ -193,15 +194,19 @@ pub fn calistir(a: Ayarlar) -> Result<()> {
         kapaniyor: AtomicBool::new(false),
     });
     std::fs::create_dir_all(&a.notlar)?;
+    let hesaplar = crate::hesap::Hesaplar::ac(&a.veri).context("hesap verisi açılamadı")?;
+    anyhow::ensure!(!a.veri.canonicalize()?.starts_with(a.notlar.canonicalize()?),
+        "hesap ve ders verisi ortak notlar klasörünün dışında olmalı");
+    let dersler = Arc::new(crate::dersler::Dersler::ac(&a.veri)?);
 
     // 1) Çıkarım işçisini başlat ve modellerin yüklenmesini bekle
     let (is_tx, is_rx) = mpsc::sync_channel::<Is>(8);
     let (hazir_tx, hazir_rx) = mpsc::channel::<Result<()>>();
     let isci = {
-        let (a, ist) = (a.clone(), ist.clone());
+        let (a, ist, dersler) = (a.clone(), ist.clone(), dersler.clone());
         thread::Builder::new()
             .name("cikarim-iscisi".into())
-            .spawn(move || cikarim_iscisi(a, is_rx, ist, hazir_tx))?
+            .spawn(move || cikarim_iscisi(a, is_rx, ist, dersler, hazir_tx))?
     };
     hazir_rx.recv().context("çıkarım işçisi beklenmedik şekilde durdu")??;
 
@@ -223,8 +228,7 @@ pub fn calistir(a: Ayarlar) -> Result<()> {
     eprintln!("Servis hazır: {} (çıkmak için Ctrl+C)", a.adres);
     eprintln!("Web arayüzü: http://{}", a.adres);
 
-    let hesaplar = crate::hesap::Hesaplar::ac(&a.veri).context("hesap verisi açılamadı")?;
-    let paylasilan = Arc::new(Paylasilan { ayarlar: a, hesaplar, is_tx, ist: ist.clone() });
+    let paylasilan = Arc::new(Paylasilan { ayarlar: a, hesaplar, dersler, is_tx, ist: ist.clone() });
 
     // Thread-per-connection modeli: her istemciye ayrı bir işletim sistemi thread'i.
     // Bağlantı thread'leri zamanlarının çoğunu soket/kanal beklemekle geçirir;
@@ -363,7 +367,10 @@ fn ndjson_isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
 // Çıkarım işçisi
 // ---------------------------------------------------------------------------
 
-fn cikarim_iscisi(a: Ayarlar, is_rx: Receiver<Is>, ist: Arc<Istatistik>, hazir_tx: Sender<Result<()>>) {
+fn cikarim_iscisi(
+    a: Ayarlar, is_rx: Receiver<Is>, ist: Arc<Istatistik>,
+    dersler: Arc<crate::dersler::Dersler>, hazir_tx: Sender<Result<()>>,
+) {
     // Kurulum: llama.cpp nesneleri bu thread'de oluşturulur ve hiç başka thread'e geçmez.
     let kurulum = || -> Result<_> {
         let backend = llm::motoru_baslat()?;
@@ -391,13 +398,35 @@ fn cikarim_iscisi(a: Ayarlar, is_rx: Receiver<Is>, ist: Arc<Istatistik>, hazir_t
 
     // Mevcut indeksi aç; yoksa ya da notlar değiştiyse indeksle
     let mut depo = depo::Depo::ac(&a.indeks).ok();
-    if let Err(e) = yeniden_indeksle(&mut oturum, &a, gommeci.boyut(), &mut depo, &ist, "başlangıç") {
+    if let Err(e) = yeniden_indeksle(&mut oturum, &a, gommeci.boyut(), &mut depo, &ist, "başlangıç", true) {
         eprintln!("[indeks] hata: {e:#}");
     }
     let _ = hazir_tx.send(Ok(()));
 
     // Ana döngü: kuyruktan sırayla iş al
-    for is in is_rx {
+    loop {
+        if !ist.kapaniyor.load(SeqCst) && let Some(kod) = dersler.siradaki() {
+            let mut ders_ayarlari = a.clone();
+            ders_ayarlari.notlar = dersler.notlar(&kod);
+            ders_ayarlari.indeks = dersler.indeks(&kod);
+            let mut onceki = depo::Depo::ac(&ders_ayarlari.indeks).ok();
+            let sonuc = yeniden_indeksle(&mut oturum, &ders_ayarlari, gommeci.boyut(), &mut onceki, &ist, &kod, false);
+            use crate::dersler::IndeksDurumu;
+            let durum = match sonuc {
+                Ok(()) if onceki.as_ref().is_some_and(|d| d.adet > 0) => IndeksDurumu::Hazir,
+                Ok(()) => IndeksDurumu::Bos,
+                Err(e) => {
+                    eprintln!("[ders indeksi] {kod}: {e:#}");
+                    IndeksDurumu::Hata
+                }
+            };
+            dersler.tamamla(&kod, durum);
+        }
+        let is = match is_rx.recv_timeout(Duration::from_millis(250)) {
+            Ok(is) => is,
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        };
         match is {
             Is::Sor { istek, cevap, omur, yol } => {
                 ist.kuyrukta.fetch_sub(1, SeqCst);
@@ -408,8 +437,11 @@ fn cikarim_iscisi(a: Ayarlar, is_rx: Receiver<Is>, ist: Arc<Istatistik>, hazir_t
                 }
                 ist.gozlem.isleme_basla(yol);
                 let t = Instant::now();
-                let sonuc =
-                    soru_cevapla(&backend, &a, &mut modeller, &mut oturum, depo.as_ref(), &istek, &cevap, &omur, yol);
+                let sonuc = (|| {
+                    let ders_deposu = istek.ders_id.as_deref().map(|kod| dersler.depoyu_ac(kod)).transpose()?.flatten();
+                    let kaynak = if istek.ders_id.is_some() { ders_deposu.as_ref() } else { depo.as_ref() };
+                    soru_cevapla(&backend, &a, &mut modeller, &mut oturum, kaynak, &istek, &cevap, &omur, yol)
+                })();
                 let son = match sonuc {
                     _ if omur.bitti() || ist.kapaniyor.load(SeqCst) => {
                         ist.gozlem.iptal_et(yol);
@@ -435,7 +467,7 @@ fn cikarim_iscisi(a: Ayarlar, is_rx: Receiver<Is>, ist: Arc<Istatistik>, hazir_t
                 );
             }
             Is::Indeksle { sebep } if !ist.kapaniyor.load(SeqCst) => {
-                if let Err(e) = yeniden_indeksle(&mut oturum, &a, gommeci.boyut(), &mut depo, &ist, sebep) {
+                if let Err(e) = yeniden_indeksle(&mut oturum, &a, gommeci.boyut(), &mut depo, &ist, sebep, true) {
                     eprintln!("[indeks] hata: {e:#}");
                 }
             }
@@ -570,7 +602,8 @@ fn soru_cevapla(
     // art arda sohbet ya da art arda ders sorusu gelirken hiç model değişmez.
     let sinifci = if modeller.yuklu_tur() == Some(Tur::Sohbet) { Tur::Sohbet } else { Tur::Ders };
     let t = Instant::now();
-    let sohbet = rag::sohbet_mi(modeller.al(backend, a, sinifci)?, backend, gecmis, soru)?;
+    let sohbet = istek.ders_id.is_none()
+        && rag::sohbet_mi(modeller.al(backend, a, sinifci)?, backend, gecmis, soru)?;
     g.adim(
         yol,
         "Sınıflandırıldı",
@@ -580,6 +613,10 @@ fn soru_cevapla(
         let m = modeller.al(backend, a, Tur::Sohbet)?;
         g.uretim_basla(yol, "Sohbet");
         return rag::notsuz_cevap(m, backend, ad, kisilik, gecmis, soru, false, gonder);
+    }
+    if istek.ders_id.is_some() && depo.is_none() {
+        gonder("Bu derste henüz aramaya hazır bir not yok.");
+        return Ok(());
     }
     let depo = depo.context("henüz indeks yok; notlar/ klasörüne belge ekleyin")?;
     let t = Instant::now();
@@ -599,6 +636,10 @@ fn soru_cevapla(
             ),
         },
     );
+    if sonuclar.is_empty() && istek.ders_id.is_some() {
+        gonder(rag::KANIT_BULUNAMADI);
+        return Ok(());
+    }
     let ders = modeller.al(backend, a, Tur::Ders)?;
     if sonuclar.is_empty() {
         // İlgili not yok: genel bilgiyle cevap (başına "notlarda yok" uyarısı eklenir)
@@ -606,32 +647,37 @@ fn soru_cevapla(
         return rag::notsuz_cevap(ders, backend, ad, kisilik, gecmis, soru, true, gonder);
     }
     g.uretim_basla(yol, "Ders");
-    let istem = rag::istem_olustur(soru, &sonuclar);
+    let mut devam = |_: &str| !omur.bitti() && !ist.kapaniyor.load(SeqCst);
+    let Some(kaynak) = rag::kanit_sec(ders, backend, soru, &sonuclar, &mut devam)? else {
+        g.adim(yol, "Atıf kontrolü", "Soruyu destekleyen pasaj seçilmedi");
+        gonder(rag::KANIT_BULUNAMADI);
+        return Ok(());
+    };
+    let istem = rag::kanit_istemi(soru, kaynak);
     // Seçilen kişilik ders cevabının üslubunu da etkiler; ama notlara dayanma kuralı önceliklidir
     let sistem = match rag::tarz_talimati(kisilik).as_str() {
         "" => rag::SISTEM_TALIMATI.to_string(),
         t => format!("{}\n{t}\n(Bu üslup sadece anlatım biçimi içindir; notlara dayanma ve uydurmama kuralları her zaman önceliklidir.)", rag::SISTEM_TALIMATI),
     };
-    let mut metin = String::new();
-    ders.uret_sohbet(backend, &sistem, gecmis, &istem, 512, |p| {
-        metin.push_str(p);
-        gonder(p)
-    })?;
-    let atiflar = rag::atif_numaralari(&metin);
-    let gecersiz = atiflar.iter().filter(|&&n| n == 0 || n > sonuclar.len()).count();
-    g.adim(yol, "Atıf numarası kontrolü", format!("{gecersiz} kapsam dışı numara"));
-    let liste = sonuclar
-        .iter()
-        .enumerate()
-        .map(|(i, s)| KaynakBilgi {
-            no: i + 1,
-            etiket: s.parca.etiket(),
-            skor: s.skor,
-            pasaj: Some(s.parca.metin.clone()),
-            anildi: Some(atiflar.contains(&(i + 1))),
-        })
-        .collect();
-    let _ = cevap.send(Yanit::Kaynaklar { liste });
+    let metin = ders.uret_sohbet(backend, &sistem, gecmis, &istem, 512, devam)?;
+    let yanit = metin.trim();
+    if !yanit.is_empty() && rag::atif_numaralari(yanit).is_empty() {
+        g.adim(yol, "Atıf kontrolü", kaynak.parca.etiket());
+        if gonder(&format!("{yanit} [1]")) {
+            let _ = cevap.send(Yanit::Kaynaklar { liste: vec![KaynakBilgi {
+                no: 1,
+                etiket: kaynak.parca.etiket(),
+                skor: kaynak.skor,
+                belge: istek.ders_id.as_ref().map(|_| kaynak.parca.kaynak.clone()),
+                sayfa: Some(kaynak.parca.sayfa_bas),
+                pasaj: Some(kaynak.parca.metin.clone()),
+                anildi: Some(true),
+            }] });
+        }
+    } else {
+        g.adim(yol, "Atıf kontrolü", "Yanıt boş veya model kaynak numarası ekledi");
+        gonder(rag::KANIT_BULUNAMADI);
+    }
     Ok(())
 }
 
@@ -642,6 +688,7 @@ fn yeniden_indeksle(
     depo: &mut Option<depo::Depo>,
     ist: &Istatistik,
     sebep: &str,
+    ortak: bool,
 ) -> Result<()> {
     ist.indeksleniyor.store(true, SeqCst);
     let t = Instant::now();
@@ -661,7 +708,9 @@ fn yeniden_indeksle(
             }
             *depo = Some(depo::Depo::ac(&a.indeks)?);
         }
-        ist.parca_sayisi.store(veri.parcalar.len(), SeqCst);
+        if ortak {
+            ist.parca_sayisi.store(veri.parcalar.len(), SeqCst);
+        }
         eprintln!(
             "[indeks] ({sebep}) {} parça, {} yeni hesaplandı, {} önbellekten, {:.1} sn",
             veri.parcalar.len(),
