@@ -44,7 +44,9 @@ pub fn dosyalari_bul(klasor: &Path) -> Result<Vec<PathBuf>> {
         {
             let g = g?;
             let meta = std::fs::symlink_metadata(g.path())?;
-            if baglanti_mi(&meta) { continue; }
+            if baglanti_mi(&meta) {
+                continue;
+            }
             let yol = g.path();
             if meta.is_dir() {
                 yigin.push(yol);
@@ -70,7 +72,10 @@ pub(crate) fn baglanti_mi(meta: &std::fs::Metadata) -> bool {
 
 pub fn desteklenir_mi(yol: &Path) -> bool {
     matches!(
-        yol.extension().and_then(|e| e.to_str()).map(str::to_lowercase).as_deref(),
+        yol.extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_lowercase)
+            .as_deref(),
         Some("pdf" | "txt" | "md")
     )
 }
@@ -83,7 +88,11 @@ pub fn sayfalari_oku(yol: &Path) -> Result<Vec<String>> {
 
 /// Bellekteki dosya baytlarını sayfalara çevirir; tür, `ad`ın uzantısından anlaşılır.
 pub fn sayfalari_coz(ad: &str, bayt: &[u8]) -> Result<Vec<String>> {
-    let uzanti = Path::new(ad).extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    let uzanti = Path::new(ad)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
 
     if uzanti == "pdf" {
         // pdf-extract bozuk PDF'lerde panik (panic) atabiliyor. Tüm programın çökmemesi
@@ -120,7 +129,11 @@ pub fn parcala(kaynak: &str, sayfalar: &[String]) -> Vec<Parca> {
             son += 1;
         }
 
-        let metin = kelimeler[bas..son].iter().map(|(k, _)| *k).collect::<Vec<_>>().join(" ");
+        let metin = kelimeler[bas..son]
+            .iter()
+            .map(|(k, _)| *k)
+            .collect::<Vec<_>>()
+            .join(" ");
         parcalar.push(Parca {
             kaynak: kaynak.to_string(),
             sayfa_bas: kelimeler[bas].1,

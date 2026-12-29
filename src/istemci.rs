@@ -15,14 +15,20 @@ pub fn baglan(adres: &str) -> Option<TcpStream> {
 }
 
 fn zorunlu_baglan(adres: &str) -> Result<TcpStream> {
-    baglan(adres).with_context(|| format!("servise bağlanılamadı ({adres}). Önce `ders_asistani servis` çalıştırın."))
+    baglan(adres).with_context(|| {
+        format!("servise bağlanılamadı ({adres}). Önce `ders_asistani servis` çalıştırın.")
+    })
 }
 
 /// Soruyu servise gönderir, cevabı geldikçe ekrana yazar.
 pub fn sor(baglanti: TcpStream, soru: &str, k: usize) -> Result<()> {
     let mut okuyucu = BufReader::new(baglanti.try_clone()?);
     let mut yazici = BufWriter::new(baglanti);
-    let istek = protokol::SoruIstegi { soru: soru.into(), k, ..Default::default() };
+    let istek = protokol::SoruIstegi {
+        soru: soru.into(),
+        k,
+        ..Default::default()
+    };
     protokol::yaz(&mut yazici, &Istek::Sor(istek))?;
 
     let mut kaynaklar = Vec::new();
@@ -58,14 +64,28 @@ pub fn durum(adres: &str) -> Result<()> {
     let mut yazici = BufWriter::new(baglanti);
     protokol::yaz(&mut yazici, &Istek::Durum)?;
     match protokol::oku::<Yanit>(&mut okuyucu)? {
-        Some(Yanit::Durum { calisma_suresi_sn, cevaplanan, kuyrukta, aktif_baglanti, parca_sayisi, indeksleniyor }) => {
+        Some(Yanit::Durum {
+            calisma_suresi_sn,
+            cevaplanan,
+            kuyrukta,
+            aktif_baglanti,
+            parca_sayisi,
+            indeksleniyor,
+        }) => {
             println!("Servis çalışıyor ({adres})");
-            println!("  Çalışma süresi : {} dk {} sn", calisma_suresi_sn / 60, calisma_suresi_sn % 60);
+            println!(
+                "  Çalışma süresi : {} dk {} sn",
+                calisma_suresi_sn / 60,
+                calisma_suresi_sn % 60
+            );
             println!("  Cevaplanan soru: {cevaplanan}");
             println!("  Kuyrukta       : {kuyrukta}");
             println!("  Aktif bağlantı : {aktif_baglanti} (bu istemci dahil)");
             println!("  İndeksteki parça: {parca_sayisi}");
-            println!("  İndeksleniyor  : {}", if indeksleniyor { "evet" } else { "hayır" });
+            println!(
+                "  İndeksleniyor  : {}",
+                if indeksleniyor { "evet" } else { "hayır" }
+            );
             Ok(())
         }
         diger => bail!("beklenmeyen yanıt: {diger:?}"),

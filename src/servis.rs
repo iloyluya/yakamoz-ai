@@ -64,8 +64,15 @@ struct Istatistik {
 /// Çıkarım işçisinin kuyruğundaki işler.
 enum Is {
     /// `yol`: sistem panelindeki yolculuk numarası
-    Sor { istek: Box<SoruIstegi>, cevap: SyncSender<Yanit>, omur: Arc<IstekOmru>, yol: u64 },
-    Indeksle { sebep: &'static str },
+    Sor {
+        istek: Box<SoruIstegi>,
+        cevap: SyncSender<Yanit>,
+        omur: Arc<IstekOmru>,
+        yol: u64,
+    },
+    Indeksle {
+        sebep: &'static str,
+    },
     Kapat,
 }
 
@@ -91,7 +98,9 @@ impl CevapAkisi {
         match self.rx.recv_timeout(bekleme) {
             Ok(y) => Ok(Some(y)),
             Err(RecvTimeoutError::Timeout) => Ok(None),
-            Err(RecvTimeoutError::Disconnected) => anyhow::bail!("çıkarım işçisi yanıt akışını kapattı"),
+            Err(RecvTimeoutError::Disconnected) => {
+                anyhow::bail!("çıkarım işçisi yanıt akışını kapattı")
+            }
         }
     }
 }
@@ -116,13 +125,30 @@ impl Paylasilan {
     /// alıcı ucunu döndürür. Alıcı düşürülürse (istemci gitti) işçi üretimi keser.
     pub fn soru_kuyruga_al(&self, mut istek: SoruIstegi) -> Result<(usize, CevapAkisi)> {
         anyhow::ensure!(!self.ist.kapaniyor.load(SeqCst), "servis kapanıyor");
-        let omur = Arc::new(IstekOmru { bitis: Instant::now() + Duration::from_secs(180), iptal: AtomicBool::new(false) });
+        let omur = Arc::new(IstekOmru {
+            bitis: Instant::now() + Duration::from_secs(180),
+            iptal: AtomicBool::new(false),
+        });
         let (cevap_tx, cevap_rx) = mpsc::sync_channel(32);
         istek.k = istek.k.clamp(1, 8);
-        anyhow::ensure!(istek.resimler.len() <= 4, "bir mesaja en fazla 4 resim eklenebilir");
+        anyhow::ensure!(
+            istek.resimler.len() <= 4,
+            "bir mesaja en fazla 4 resim eklenebilir"
+        );
         let onunuzde = self.ist.kuyrukta.fetch_add(1, SeqCst);
-        let yol = self.ist.gozlem.yolculuk_baslat(istek.kullanici_id.clone(), "Çıkarım isteği", onunuzde);
-        if let Err(e) = is_gonder(&self.is_tx, Is::Sor { istek: Box::new(istek), cevap: cevap_tx, omur: omur.clone(), yol }) {
+        let yol =
+            self.ist
+                .gozlem
+                .yolculuk_baslat(istek.kullanici_id.clone(), "Çıkarım isteği", onunuzde);
+        if let Err(e) = is_gonder(
+            &self.is_tx,
+            Is::Sor {
+                istek: Box::new(istek),
+                cevap: cevap_tx,
+                omur: omur.clone(),
+                yol,
+            },
+        ) {
             self.ist.kuyrukta.fetch_sub(1, SeqCst);
             self.ist.gozlem.bitir(yol, Some(e.to_string()));
             return Err(e);
@@ -145,7 +171,12 @@ impl Paylasilan {
     }
 
     pub fn indeksle_iste(&self) -> Result<()> {
-        is_gonder(&self.is_tx, Is::Indeksle { sebep: "istemci isteği" })
+        is_gonder(
+            &self.is_tx,
+            Is::Indeksle {
+                sebep: "istemci isteği",
+            },
+        )
     }
 
     pub fn durum(&self) -> Yanit {
@@ -165,7 +196,9 @@ const MAX_BAGLANTI: usize = 32;
 
 fn is_gonder(tx: &SyncSender<Is>, is: Is) -> Result<()> {
     tx.try_send(is).map_err(|e| match e {
-        TrySendError::Full(_) => anyhow::anyhow!("çıkarım kuyruğu dolu, daha sonra yeniden deneyin"),
+        TrySendError::Full(_) => {
+            anyhow::anyhow!("çıkarım kuyruğu dolu, daha sonra yeniden deneyin")
+        }
         TrySendError::Disconnected(_) => anyhow::anyhow!("çıkarım işçisi çalışmıyor"),
     })
 }
@@ -180,7 +213,13 @@ impl Drop for BaglantiKotasi {
 
 pub fn calistir(a: Ayarlar) -> Result<()> {
     let adresler: Vec<_> = a.adres.to_socket_addrs()?.collect();
-    anyhow::ensure!(!adresler.is_empty() && adresler.iter().all(|a| a.ip().is_loopback() && a.port() != 0), "servis yalnızca sabit portlu loopback adresinde dinler");
+    anyhow::ensure!(
+        !adresler.is_empty()
+            && adresler
+                .iter()
+                .all(|a| a.ip().is_loopback() && a.port() != 0),
+        "servis yalnızca sabit portlu loopback adresinde dinler"
+    );
     let dinleyici = TcpListener::bind(adresler.as_slice()).context("servis adresi dinlenemedi")?;
     let uyandirma_adresi = dinleyici.local_addr()?;
     let ist = Arc::new(Istatistik {
@@ -195,8 +234,10 @@ pub fn calistir(a: Ayarlar) -> Result<()> {
     });
     std::fs::create_dir_all(&a.notlar)?;
     let hesaplar = crate::hesap::Hesaplar::ac(&a.veri).context("hesap verisi açılamadı")?;
-    anyhow::ensure!(!a.veri.canonicalize()?.starts_with(a.notlar.canonicalize()?),
-        "hesap ve ders verisi ortak notlar klasörünün dışında olmalı");
+    anyhow::ensure!(
+        !a.veri.canonicalize()?.starts_with(a.notlar.canonicalize()?),
+        "hesap ve ders verisi ortak notlar klasörünün dışında olmalı"
+    );
     let dersler = Arc::new(crate::dersler::Dersler::ac(&a.veri)?);
 
     // 1) Çıkarım işçisini başlat ve modellerin yüklenmesini bekle
@@ -208,7 +249,9 @@ pub fn calistir(a: Ayarlar) -> Result<()> {
             .name("cikarim-iscisi".into())
             .spawn(move || cikarim_iscisi(a, is_rx, ist, dersler, hazir_tx))?
     };
-    hazir_rx.recv().context("çıkarım işçisi beklenmedik şekilde durdu")??;
+    hazir_rx
+        .recv()
+        .context("çıkarım işçisi beklenmedik şekilde durdu")??;
 
     // 2) Dosya izleyiciyi başlat (dönen nesne yaşadığı sürece izleme devam eder)
     let _izleyici = dosya_izleyici_baslat(&a.notlar, is_tx.clone())?;
@@ -228,7 +271,13 @@ pub fn calistir(a: Ayarlar) -> Result<()> {
     eprintln!("Servis hazır: {} (çıkmak için Ctrl+C)", a.adres);
     eprintln!("Web arayüzü: http://{}", a.adres);
 
-    let paylasilan = Arc::new(Paylasilan { ayarlar: a, hesaplar, dersler, is_tx, ist: ist.clone() });
+    let paylasilan = Arc::new(Paylasilan {
+        ayarlar: a,
+        hesaplar,
+        dersler,
+        is_tx,
+        ist: ist.clone(),
+    });
 
     // Thread-per-connection modeli: her istemciye ayrı bir işletim sistemi thread'i.
     // Bağlantı thread'leri zamanlarının çoğunu soket/kanal beklemekle geçirir;
@@ -244,23 +293,28 @@ pub fn calistir(a: Ayarlar) -> Result<()> {
         ist.aktif_baglanti.fetch_add(1, SeqCst);
         let kota = BaglantiKotasi(ist.clone());
         let p = paylasilan.clone();
-        let _ = thread::Builder::new().name("baglanti".into()).spawn(move || {
-            let _kota = kota;
-            if let Err(e) = baglanti_isle(baglanti, &p) {
-                if istemci_ayrildi_mi(&e) {
-                    eprintln!("[bağlantı] istemci cevap bitmeden ayrıldı, üretim iptal edildi");
-                } else {
-                    eprintln!("[bağlantı] hata: {e:#}");
+        let _ = thread::Builder::new()
+            .name("baglanti".into())
+            .spawn(move || {
+                let _kota = kota;
+                if let Err(e) = baglanti_isle(baglanti, &p) {
+                    if istemci_ayrildi_mi(&e) {
+                        eprintln!("[bağlantı] istemci cevap bitmeden ayrıldı, üretim iptal edildi");
+                    } else {
+                        eprintln!("[bağlantı] hata: {e:#}");
+                    }
                 }
-            }
-        });
+            });
     }
 
     drop(_izleyici);
     let _ = paylasilan.is_tx.send(Is::Kapat);
     drop(paylasilan);
     let _ = isci.join();
-    eprintln!("Servis kapandı. Toplam {} soru cevaplandı.", ist.cevaplanan.load(SeqCst));
+    eprintln!(
+        "Servis kapandı. Toplam {} soru cevaplandı.",
+        ist.cevaplanan.load(SeqCst)
+    );
     Ok(())
 }
 
@@ -277,7 +331,10 @@ pub(crate) struct SureliOkuyucu {
 
 impl SureliOkuyucu {
     pub(crate) fn yeni(soket: TcpStream) -> Self {
-        Self { soket, bitis: Instant::now() + Duration::from_secs(20) }
+        Self {
+            soket,
+            bitis: Instant::now() + Duration::from_secs(20),
+        }
     }
 
     fn yenile(&mut self) {
@@ -307,7 +364,11 @@ fn baglanti_isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
     if baglanti.peek(&mut ilk)? == 0 {
         return Ok(()); // bağlanıp hiçbir şey göndermeden kapandı (ör. Ctrl+C uyandırması)
     }
-    if ilk[0] == b'{' { ndjson_isle(baglanti, p) } else { crate::http::isle(baglanti, p) }
+    if ilk[0] == b'{' {
+        ndjson_isle(baglanti, p)
+    } else {
+        crate::http::isle(baglanti, p)
+    }
 }
 
 fn ndjson_isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
@@ -320,7 +381,12 @@ fn ndjson_isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
             Ok(Some(i)) => i,
             Ok(None) => return Ok(()), // istemci bağlantıyı kapattı
             Err(e) => {
-                protokol::yaz(&mut yazici, &Yanit::Hata { mesaj: format!("geçersiz istek: {e}") })?;
+                protokol::yaz(
+                    &mut yazici,
+                    &Yanit::Hata {
+                        mesaj: format!("geçersiz istek: {e}"),
+                    },
+                )?;
                 return Ok(());
             }
         };
@@ -332,7 +398,12 @@ fn ndjson_isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
                 let (onunuzde, cevap_rx) = match p.soru_kuyruga_al(istek) {
                     Ok(x) => x,
                     Err(e) => {
-                        protokol::yaz(&mut yazici, &Yanit::Hata { mesaj: e.to_string() })?;
+                        protokol::yaz(
+                            &mut yazici,
+                            &Yanit::Hata {
+                                mesaj: e.to_string(),
+                            },
+                        )?;
                         continue;
                     }
                 };
@@ -345,17 +416,25 @@ fn ndjson_isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
                     let y = match cevap_rx.al(Duration::from_secs(1)) {
                         Ok(Some(y)) => y,
                         Ok(None) => continue,
-                        Err(e) => Yanit::Hata { mesaj: e.to_string() },
+                        Err(e) => Yanit::Hata {
+                            mesaj: e.to_string(),
+                        },
                     };
                     protokol::yaz(&mut yazici, &y)?;
-                    if y.son_mu() { break; }
+                    if y.son_mu() {
+                        break;
+                    }
                 }
             }
             Istek::Durum => protokol::yaz(&mut yazici, &p.durum())?,
             Istek::Indeksle => {
                 let yanit = match p.indeksle_iste() {
-                    Ok(()) => Yanit::Bilgi { mesaj: "Yeniden indeksleme kuyruğa alındı.".into() },
-                    Err(e) => Yanit::Hata { mesaj: e.to_string() },
+                    Ok(()) => Yanit::Bilgi {
+                        mesaj: "Yeniden indeksleme kuyruğa alındı.".into(),
+                    },
+                    Err(e) => Yanit::Hata {
+                        mesaj: e.to_string(),
+                    },
                 };
                 protokol::yaz(&mut yazici, &yanit)?;
             }
@@ -368,15 +447,21 @@ fn ndjson_isle(baglanti: TcpStream, p: &Paylasilan) -> Result<()> {
 // ---------------------------------------------------------------------------
 
 fn cikarim_iscisi(
-    a: Ayarlar, is_rx: Receiver<Is>, ist: Arc<Istatistik>,
-    dersler: Arc<crate::dersler::Dersler>, hazir_tx: Sender<Result<()>>,
+    a: Ayarlar,
+    is_rx: Receiver<Is>,
+    ist: Arc<Istatistik>,
+    dersler: Arc<crate::dersler::Dersler>,
+    hazir_tx: Sender<Result<()>>,
 ) {
     // Kurulum: llama.cpp nesneleri bu thread'de oluşturulur ve hiç başka thread'e geçmez.
     let kurulum = || -> Result<_> {
         let backend = llm::motoru_baslat()?;
         let t = Instant::now();
         let gommeci = gomme::Gommeci::yukle(&backend, &a.gomme_model)?;
-        let mut modeller = Modeller { yuklu: None, ist: ist.clone() };
+        let mut modeller = Modeller {
+            yuklu: None,
+            ist: ist.clone(),
+        };
         modeller.al(&backend, &a, Tur::Sohbet)?; // ilk mesaj genellikle selamlaşma
         eprintln!("Modeller yüklendi ({:.1} sn)", t.elapsed().as_secs_f32());
         Ok((backend, gommeci, modeller))
@@ -398,19 +483,37 @@ fn cikarim_iscisi(
 
     // Mevcut indeksi aç; yoksa ya da notlar değiştiyse indeksle
     let mut depo = depo::Depo::ac(&a.indeks).ok();
-    if let Err(e) = yeniden_indeksle(&mut oturum, &a, gommeci.boyut(), &mut depo, &ist, "başlangıç", true) {
+    if let Err(e) = yeniden_indeksle(
+        &mut oturum,
+        &a,
+        gommeci.boyut(),
+        &mut depo,
+        &ist,
+        "başlangıç",
+        true,
+    ) {
         eprintln!("[indeks] hata: {e:#}");
     }
     let _ = hazir_tx.send(Ok(()));
 
     // Ana döngü: kuyruktan sırayla iş al
     loop {
-        if !ist.kapaniyor.load(SeqCst) && let Some(kod) = dersler.siradaki() {
+        if !ist.kapaniyor.load(SeqCst)
+            && let Some(kod) = dersler.siradaki()
+        {
             let mut ders_ayarlari = a.clone();
             ders_ayarlari.notlar = dersler.notlar(&kod);
             ders_ayarlari.indeks = dersler.indeks(&kod);
             let mut onceki = depo::Depo::ac(&ders_ayarlari.indeks).ok();
-            let sonuc = yeniden_indeksle(&mut oturum, &ders_ayarlari, gommeci.boyut(), &mut onceki, &ist, &kod, false);
+            let sonuc = yeniden_indeksle(
+                &mut oturum,
+                &ders_ayarlari,
+                gommeci.boyut(),
+                &mut onceki,
+                &ist,
+                &kod,
+                false,
+            );
             use crate::dersler::IndeksDurumu;
             let durum = match sonuc {
                 Ok(()) if onceki.as_ref().is_some_and(|d| d.adet > 0) => IndeksDurumu::Hazir,
@@ -428,33 +531,65 @@ fn cikarim_iscisi(
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         };
         match is {
-            Is::Sor { istek, cevap, omur, yol } => {
+            Is::Sor {
+                istek,
+                cevap,
+                omur,
+                yol,
+            } => {
                 ist.kuyrukta.fetch_sub(1, SeqCst);
                 if omur.bitti() || ist.kapaniyor.load(SeqCst) {
                     ist.gozlem.iptal_et(yol);
-                    let _ = cevap.try_send(Yanit::Hata { mesaj: "istek başlamadan sonlandı".into() });
+                    let _ = cevap.try_send(Yanit::Hata {
+                        mesaj: "istek başlamadan sonlandı".into(),
+                    });
                     continue;
                 }
                 ist.gozlem.isleme_basla(yol);
                 let t = Instant::now();
                 let sonuc = (|| {
-                    let ders_deposu = istek.ders_id.as_deref().map(|kod| dersler.depoyu_ac(kod)).transpose()?.flatten();
-                    let kaynak = if istek.ders_id.is_some() { ders_deposu.as_ref() } else { depo.as_ref() };
-                    soru_cevapla(&backend, &a, &mut modeller, &mut oturum, kaynak, &istek, &cevap, &omur, yol)
+                    let ders_deposu = istek
+                        .ders_id
+                        .as_deref()
+                        .map(|kod| dersler.depoyu_ac(kod))
+                        .transpose()?
+                        .flatten();
+                    let kaynak = if istek.ders_id.is_some() {
+                        ders_deposu.as_ref()
+                    } else {
+                        depo.as_ref()
+                    };
+                    soru_cevapla(
+                        &backend,
+                        &a,
+                        &mut modeller,
+                        &mut oturum,
+                        kaynak,
+                        &istek,
+                        &cevap,
+                        &omur,
+                        yol,
+                    )
                 })();
                 let son = match sonuc {
                     _ if omur.bitti() || ist.kapaniyor.load(SeqCst) => {
                         ist.gozlem.iptal_et(yol);
-                        Yanit::Hata { mesaj: "çıkarım iptal edildi".into() }
+                        Yanit::Hata {
+                            mesaj: "çıkarım iptal edildi".into(),
+                        }
                     }
                     Ok(()) => {
                         ist.cevaplanan.fetch_add(1, SeqCst);
                         ist.gozlem.bitir(yol, None);
-                        Yanit::Bitti { sure_ms: t.elapsed().as_millis() as u64 }
+                        Yanit::Bitti {
+                            sure_ms: t.elapsed().as_millis() as u64,
+                        }
                     }
                     Err(e) => {
                         ist.gozlem.bitir(yol, Some("çıkarım hatası".into()));
-                        Yanit::Hata { mesaj: format!("{e:#}") }
+                        Yanit::Hata {
+                            mesaj: format!("{e:#}"),
+                        }
                     }
                 };
                 let _ = cevap.send(son);
@@ -467,7 +602,15 @@ fn cikarim_iscisi(
                 );
             }
             Is::Indeksle { sebep } if !ist.kapaniyor.load(SeqCst) => {
-                if let Err(e) = yeniden_indeksle(&mut oturum, &a, gommeci.boyut(), &mut depo, &ist, sebep, true) {
+                if let Err(e) = yeniden_indeksle(
+                    &mut oturum,
+                    &a,
+                    gommeci.boyut(),
+                    &mut depo,
+                    &ist,
+                    sebep,
+                    true,
+                ) {
                     eprintln!("[indeks] hata: {e:#}");
                 }
             }
@@ -506,9 +649,18 @@ impl Modeller {
         self.yuklu.as_ref().map(|(t, _)| *t)
     }
 
-    fn al(&mut self, backend: &llama_cpp_2::llama_backend::LlamaBackend, a: &Ayarlar, tur: Tur) -> Result<&llm::Llm> {
+    fn al(
+        &mut self,
+        backend: &llama_cpp_2::llama_backend::LlamaBackend,
+        a: &Ayarlar,
+        tur: Tur,
+    ) -> Result<&llm::Llm> {
         // Sohbet modeli indirilmemişse sohbet de ders modeliyle yapılır
-        let tur = if tur == Tur::Sohbet && !a.sohbet_model.exists() { Tur::Ders } else { tur };
+        let tur = if tur == Tur::Sohbet && !a.sohbet_model.exists() {
+            Tur::Ders
+        } else {
+            tur
+        };
         if self.yuklu_tur() != Some(tur) {
             // Önce eskisini düşür: yenisi yüklenirken ikisi birden VRAM'de olmasın
             let g = &self.ist.gozlem;
@@ -521,22 +673,41 @@ impl Modeller {
                 Tur::Sohbet => &a.sohbet_model,
                 Tur::Ders => &a.model,
             };
-            let dosya_adi = dosya.file_name().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+            let dosya_adi = dosya
+                .file_name()
+                .map(|d| d.to_string_lossy().into_owned())
+                .unwrap_or_default();
             g.model_yukleniyor(&format!("{tur:?}"), &dosya_adi);
             let t = Instant::now();
             let sonuc = match tur {
-                Tur::Gorsel => llm::Llm::gorsel_yukle(backend, &a.gorsel_model, &a.gorsel_mmproj, a.gpu)
-                    .context("resim anlayan model yüklenemedi"),
-                Tur::Sohbet => llm::Llm::yukle(backend, &a.sohbet_model, a.gpu).map(llm::Llm::sohbet_icin),
+                Tur::Gorsel => {
+                    llm::Llm::gorsel_yukle(backend, &a.gorsel_model, &a.gorsel_mmproj, a.gpu)
+                        .context("resim anlayan model yüklenemedi")
+                }
+                Tur::Sohbet => {
+                    llm::Llm::yukle(backend, &a.sohbet_model, a.gpu).map(llm::Llm::sohbet_icin)
+                }
                 Tur::Ders => llm::Llm::yukle(backend, &a.model, a.gpu),
             };
             let m = sonuc.inspect_err(|_| g.model_yukleme_hatasi())?;
             g.model_yuklendi(t.elapsed());
-            eprintln!("[model] {tur:?} modeli yüklendi ({:.1} sn)", t.elapsed().as_secs_f32());
+            eprintln!(
+                "[model] {tur:?} modeli yüklendi ({:.1} sn)",
+                t.elapsed().as_secs_f32()
+            );
             let yol = g.aktif();
             if yol != 0 {
-                let neden = eski.map_or(String::new(), |e| format!("{e:?} modeli VRAM'den çıkarıldı, "));
-                g.adim(yol, "Model değişti", format!("{neden}{tur:?} yüklendi ({:.1} sn)", t.elapsed().as_secs_f32()));
+                let neden = eski.map_or(String::new(), |e| {
+                    format!("{e:?} modeli VRAM'den çıkarıldı, ")
+                });
+                g.adim(
+                    yol,
+                    "Model değişti",
+                    format!(
+                        "{neden}{tur:?} yüklendi ({:.1} sn)",
+                        t.elapsed().as_secs_f32()
+                    ),
+                );
             }
             self.yuklu = Some((tur, m));
         }
@@ -556,30 +727,55 @@ fn soru_cevapla(
     omur: &IstekOmru,
     yol: u64,
 ) -> Result<()> {
-    let SoruIstegi { soru, k, gecmis, ekler, resimler, kullanici_adi, kisilik, .. } = istek;
+    let SoruIstegi {
+        soru,
+        k,
+        gecmis,
+        ekler,
+        resimler,
+        kullanici_adi,
+        kisilik,
+        ..
+    } = istek;
     let ad = kullanici_adi.as_deref();
-    let muhatap = rag::Muhatap { ad, tarz: kisilik, gecmis };
+    let muhatap = rag::Muhatap {
+        ad,
+        tarz: kisilik,
+        gecmis,
+    };
     let soru = soru.as_str();
     let ist = modeller.ist.clone();
     let g = &ist.gozlem;
     // Gönderme başarısızsa istemci gitmiş demektir -> false döndürüp üretimi kes.
     // Her parça sistem panelindeki token sayacını da artırır.
     let gonder = |p: &str| {
-        if omur.bitti() || ist.kapaniyor.load(SeqCst) { return false; }
+        if omur.bitti() || ist.kapaniyor.load(SeqCst) {
+            return false;
+        }
         g.token(yol);
         cevap.send(Yanit::Parca { metin: p.into() }).is_ok()
     };
 
     // Kriz kontrolü her yoldan önce (ekli / resimli mesajlar dahil); model hiç çalışmaz
     if rag::kriz_var_mi(soru) {
-        g.adim(yol, "Kriz kontrolü", "kendine zarar ifadesi → sabit destek mesajı, model çalışmadı");
-        let _ = cevap.send(Yanit::Parca { metin: rag::KRIZ_MESAJI.into() });
+        g.adim(
+            yol,
+            "Kriz kontrolü",
+            "kendine zarar ifadesi → sabit destek mesajı, model çalışmadı",
+        );
+        let _ = cevap.send(Yanit::Parca {
+            metin: rag::KRIZ_MESAJI.into(),
+        });
         return Ok(());
     }
 
     // Resimli mesaj: görsel modele geç
     if !resimler.is_empty() {
-        g.adim(yol, "Yönlendirildi", format!("{} resim → görsel model", resimler.len()));
+        g.adim(
+            yol,
+            "Yönlendirildi",
+            format!("{} resim → görsel model", resimler.len()),
+        );
         let baytlar = resimler
             .iter()
             .map(|r| protokol::base64_coz(r))
@@ -592,7 +788,11 @@ fn soru_cevapla(
 
     // Belge eklenmiş mesaj: notlarda arama yapma, eklenen belgeye göre cevapla
     if !ekler.is_empty() {
-        g.adim(yol, "Yönlendirildi", format!("{} belge eklendi → notlarda arama yok", ekler.len()));
+        g.adim(
+            yol,
+            "Yönlendirildi",
+            format!("{} belge eklendi → notlarda arama yok", ekler.len()),
+        );
         let m = modeller.al(backend, a, Tur::Ders)?;
         g.uretim_basla(yol, "Ders");
         return rag::ekli_cevap(m, backend, muhatap, soru, ekler, gonder);
@@ -601,14 +801,22 @@ fn soru_cevapla(
     // Önce sınıflandır: sohbet / dertleşme ise notlarda hiç arama (indeks olmasa da çalışır).
     // Sınıflandırmayı o an yüklü olan metin modeli yapar (ikisi de doğru ayırıyor); böylece
     // art arda sohbet ya da art arda ders sorusu gelirken hiç model değişmez.
-    let sinifci = if modeller.yuklu_tur() == Some(Tur::Sohbet) { Tur::Sohbet } else { Tur::Ders };
+    let sinifci = if modeller.yuklu_tur() == Some(Tur::Sohbet) {
+        Tur::Sohbet
+    } else {
+        Tur::Ders
+    };
     let t = Instant::now();
     let sohbet = istek.ders_id.is_none()
         && rag::sohbet_mi(modeller.al(backend, a, sinifci)?, backend, gecmis, soru)?;
     g.adim(
         yol,
         "Sınıflandırıldı",
-        format!("{} ({sinifci:?} modeli, {} ms)", if sohbet { "SOHBET" } else { "BİLGİ" }, t.elapsed().as_millis()),
+        format!(
+            "{} ({sinifci:?} modeli, {} ms)",
+            if sohbet { "SOHBET" } else { "BİLGİ" },
+            t.elapsed().as_millis()
+        ),
     );
     if sohbet {
         let m = modeller.al(backend, a, Tur::Sohbet)?;
@@ -626,7 +834,11 @@ fn soru_cevapla(
         yol,
         "Notlarda arandı",
         match sonuclar.first() {
-            None => format!("{} parça içinde eşleşme yok ({} ms)", depo.adet, t.elapsed().as_millis()),
+            None => format!(
+                "{} parça içinde eşleşme yok ({} ms)",
+                depo.adet,
+                t.elapsed().as_millis()
+            ),
             Some(en_iyi) => format!(
                 "{} parça içinden {} bulundu, en iyisi {} ({:.2}) — {} ms",
                 depo.adet,
@@ -652,7 +864,14 @@ fn soru_cevapla(
     let devam = |_: &str| !omur.bitti() && !ist.kapaniyor.load(SeqCst);
     let secilen = rag::kanit_sec(ders, backend, soru, &sonuclar, devam)?;
     if secilen.is_empty() {
-        g.adim(yol, "Kanıt seçimi", format!("doğrudan cevap veren pasaj yok ({:.1} sn)", t.elapsed().as_secs_f32()));
+        g.adim(
+            yol,
+            "Kanıt seçimi",
+            format!(
+                "doğrudan cevap veren pasaj yok ({:.1} sn)",
+                t.elapsed().as_secs_f32()
+            ),
+        );
         if istek.ders_id.is_some() {
             // Ders sohbeti yalnızca o dersin notlarına dayanır
             gonder(rag::KANIT_BULUNAMADI);
@@ -663,13 +882,24 @@ fn soru_cevapla(
         return rag::notsuz_cevap(ders, backend, muhatap, soru, true, gonder);
     }
     let etiketler: Vec<_> = secilen.iter().map(|s| s.parca.etiket()).collect();
-    g.adim(yol, "Kanıt seçimi", format!("{} ({:.1} sn)", etiketler.join(", "), t.elapsed().as_secs_f32()));
+    g.adim(
+        yol,
+        "Kanıt seçimi",
+        format!(
+            "{} ({:.1} sn)",
+            etiketler.join(", "),
+            t.elapsed().as_secs_f32()
+        ),
+    );
     g.uretim_basla(yol, "Ders");
     let istem = rag::kanit_istemi(soru, &secilen);
     // Seçilen kişilik ders cevabının üslubunu da etkiler; ama notlara dayanma kuralı önceliklidir
     let sistem = match rag::tarz_talimati(kisilik).as_str() {
         "" => rag::SISTEM_TALIMATI.to_string(),
-        t => format!("{}\n{t}\n(Bu üslup sadece anlatım biçimi içindir; notlara dayanma ve uydurmama kuralları her zaman önceliklidir.)", rag::SISTEM_TALIMATI),
+        t => format!(
+            "{}\n{t}\n(Bu üslup sadece anlatım biçimi içindir; notlara dayanma ve uydurmama kuralları her zaman önceliklidir.)",
+            rag::SISTEM_TALIMATI
+        ),
     };
     // Cevap üretilirken parça parça istemciye akar (streaming)
     let metin = ders.uret_sohbet(backend, &sistem, gecmis, &istem, 512, gonder)?;
@@ -713,11 +943,19 @@ fn yeniden_indeksle(
     ist.indeksleniyor.store(true, SeqCst);
     let t = Instant::now();
     let sonuc = (|| -> Result<()> {
-        let veri = rag::indeksle(oturum, &a.notlar, depo.as_ref().filter(|d| d.boyut == boyut), |m| eprintln!("[indeks]   {m}"))?;
+        let veri = rag::indeksle(
+            oturum,
+            &a.notlar,
+            depo.as_ref().filter(|d| d.boyut == boyut),
+            |m| eprintln!("[indeks]   {m}"),
+        )?;
         let yeni = veri.parcalar.len() - veri.onbellekten;
 
         // Hiçbir şey değişmediyse diske yazmaya gerek yok
-        let degismedi = depo.as_ref().is_some_and(|d| d.boyut == boyut && d.parcalar == veri.parcalar) && yeni == 0;
+        let degismedi = depo
+            .as_ref()
+            .is_some_and(|d| d.boyut == boyut && d.parcalar == veri.parcalar)
+            && yeni == 0;
         if !degismedi {
             // Windows'ta belleğe eşlenmiş (mmap) bir dosyanın üzerine yazılamaz:
             // önce eski eşlemeyi kapatıyoruz.
@@ -751,30 +989,42 @@ fn yeniden_indeksle(
 /// notlar/ klasörünü izler. Windows'ta altta `ReadDirectoryChangesW`, Linux'ta `inotify`
 /// sistem çağrıları kullanılır: klasörü sürekli taramak (polling) yerine işletim sistemi
 /// değişiklik olduğunda bizi haberdar eder.
-fn dosya_izleyici_baslat(klasor: &std::path::Path, is_tx: SyncSender<Is>) -> Result<notify::RecommendedWatcher> {
+fn dosya_izleyici_baslat(
+    klasor: &std::path::Path,
+    is_tx: SyncSender<Is>,
+) -> Result<notify::RecommendedWatcher> {
     let (olay_tx, olay_rx) = mpsc::sync_channel::<()>(1);
     let mut izleyici = notify::recommended_watcher(move |olay: notify::Result<notify::Event>| {
-        if ilgili_olay(&olay) { let _ = olay_tx.try_send(()); }
+        if ilgili_olay(&olay) {
+            let _ = olay_tx.try_send(());
+        }
     })?;
     izleyici.watch(klasor, notify::RecursiveMode::Recursive)?;
 
-    thread::Builder::new().name("dosya-izleyici".into()).spawn(move || {
-        while olay_rx.recv().is_ok() {
-            // Debounce: büyük bir PDF kopyalanırken onlarca "değişti" olayı gelir.
-            // 2 saniye sessizlik olana kadar bekleyip TEK bir indeksleme başlatıyoruz.
-            loop {
-                match olay_rx.recv_timeout(Duration::from_secs(2)) {
-                    Ok(_) => continue,
-                    Err(RecvTimeoutError::Timeout) => break,
-                    Err(RecvTimeoutError::Disconnected) => return,
+    thread::Builder::new()
+        .name("dosya-izleyici".into())
+        .spawn(move || {
+            while olay_rx.recv().is_ok() {
+                // Debounce: büyük bir PDF kopyalanırken onlarca "değişti" olayı gelir.
+                // 2 saniye sessizlik olana kadar bekleyip TEK bir indeksleme başlatıyoruz.
+                loop {
+                    match olay_rx.recv_timeout(Duration::from_secs(2)) {
+                        Ok(_) => continue,
+                        Err(RecvTimeoutError::Timeout) => break,
+                        Err(RecvTimeoutError::Disconnected) => return,
+                    }
+                }
+                eprintln!("[izleyici] notlar klasörü değişti, yeniden indeksleniyor");
+                if is_tx
+                    .send(Is::Indeksle {
+                        sebep: "notlar klasörü değişti",
+                    })
+                    .is_err()
+                {
+                    return;
                 }
             }
-            eprintln!("[izleyici] notlar klasörü değişti, yeniden indeksleniyor");
-            if is_tx.send(Is::Indeksle { sebep: "notlar klasörü değişti" }).is_err() {
-                return;
-            }
-        }
-    })?;
+        })?;
     Ok(izleyici)
 }
 
@@ -801,14 +1051,25 @@ mod testler {
     fn kuyruk_doluyken_bloklamaz() {
         let (tx, _rx) = mpsc::sync_channel(1);
         is_gonder(&tx, Is::Kapat).unwrap();
-        assert!(is_gonder(&tx, Is::Kapat).unwrap_err().to_string().contains("kuyruğu dolu"));
+        assert!(
+            is_gonder(&tx, Is::Kapat)
+                .unwrap_err()
+                .to_string()
+                .contains("kuyruğu dolu")
+        );
     }
 
     #[test]
     fn cevap_akisi_dusunce_istek_iptal_edilir() {
         let (_tx, rx) = mpsc::sync_channel(1);
-        let omur = Arc::new(IstekOmru { bitis: Instant::now() + Duration::from_secs(10), iptal: AtomicBool::new(false) });
-        let akis = CevapAkisi { rx, omur: omur.clone() };
+        let omur = Arc::new(IstekOmru {
+            bitis: Instant::now() + Duration::from_secs(10),
+            iptal: AtomicBool::new(false),
+        });
+        let akis = CevapAkisi {
+            rx,
+            omur: omur.clone(),
+        };
         assert!(!omur.bitti());
         drop(akis);
         assert!(omur.bitti());

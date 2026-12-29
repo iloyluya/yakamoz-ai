@@ -26,7 +26,8 @@ Yalnızca aynı konuyu anması yeterli değildir. Soru belirli bir örnek istiyo
 pasajı seç. Cevap birden fazla pasaja yayılıyorsa en fazla iki numarayı virgülle yaz (ör. 1, 3). \
 Hiçbiri soruyu cevaplamıyorsa 0 yaz. Yalnızca sayıları yaz, açıklama ekleme.";
 
-pub const KANIT_BULUNAMADI: &str = "Yüklenen ders notlarında bu soruyu doğrudan destekleyen bir pasaj bulamadım.";
+pub const KANIT_BULUNAMADI: &str =
+    "Yüklenen ders notlarında bu soruyu doğrudan destekleyen bir pasaj bulamadım.";
 
 /// Notlarda olmayan bir bilgi sorusu genel bilgiyle cevaplanınca başa eklenen uyarı.
 /// Kullanıcı cevabın ders notlarından mı yoksa modelin kendi bilgisinden mi geldiğini görsün.
@@ -92,10 +93,22 @@ parıldamasına denir; yani ben ikisinin buluştuğu yerim 🌙";
 /// "adını kim koydu", "yakamoz ne demek"). "ismin tuhaf" gibi yorumlar soru sayılmaz.
 fn isim_sorusu_mu(mesaj: &str) -> bool {
     let m = sadelestir(mesaj);
-    let isim = ["ismin", "adin", "ismini", "adini", "yakamoz"].iter().any(|k| m.contains(k));
-    let soru = ["nereden", "nerden", "ne demek", "anlami", "anlamı", "kim koy", "neden yakamoz", "niye yakamoz", "nasil koy"]
+    let isim = ["ismin", "adin", "ismini", "adini", "yakamoz"]
         .iter()
         .any(|k| m.contains(k));
+    let soru = [
+        "nereden",
+        "nerden",
+        "ne demek",
+        "anlami",
+        "anlamı",
+        "kim koy",
+        "neden yakamoz",
+        "niye yakamoz",
+        "nasil koy",
+    ]
+    .iter()
+    .any(|k| m.contains(k));
     isim && soru
 }
 
@@ -118,7 +131,12 @@ const TARZ_ORNEK_MESAJ: &str = "bugün spora gitmeye üşendim";
 
 /// "dengeli" varsayılandır ve talimata hiçbir şey eklemez.
 pub const TARZLAR: &[Tarz] = &[
-    Tarz { id: "dengeli", talimat: "", ornek: "", hatirlatma: "" },
+    Tarz {
+        id: "dengeli",
+        talimat: "",
+        ornek: "",
+        hatirlatma: "",
+    },
     Tarz {
         id: "iyimser",
         talimat: "İYİMSER: Neşeli ve umut veren bir arkadaşsın. Olayların olumlu yanını ve fırsatları öne \
@@ -172,7 +190,9 @@ hissediyorsun, yorgun muydun?",
 ];
 
 fn tarz_bul(tarz: &str) -> Option<&'static Tarz> {
-    TARZLAR.iter().find(|t| t.id == tarz && !t.talimat.is_empty())
+    TARZLAR
+        .iter()
+        .find(|t| t.id == tarz && !t.talimat.is_empty())
 }
 
 /// Seçilen kişiliğin sistem talimatına eklenen bölümü (dengeli / bilinmeyen -> boş).
@@ -206,7 +226,9 @@ fn kisilik(ad: Option<&str>, tarz: &str, mesaj: &str) -> String {
         temel = format!("{temel}\n\n{t}");
     }
     if isim_sorusu_mu(mesaj) {
-        format!("{temel}\n- Kullanıcı adının nereden geldiğini soruyor: şu cümleyi AYNEN kullan, değiştirme: \"{ISIM_HIKAYESI}\"")
+        format!(
+            "{temel}\n- Kullanıcı adının nereden geldiğini soruyor: şu cümleyi AYNEN kullan, değiştirme: \"{ISIM_HIKAYESI}\""
+        )
     } else {
         temel
     }
@@ -220,7 +242,9 @@ fn kisilik_ad(ad: Option<&str>) -> String {
              {ad}. Kullanıcıya ASLA \"Yakamoz\" diye hitap etme; Yakamoz senin adın. Ara sıra, doğal \
              düştüğünde kullanıcıya \"{ad}\" diye hitap edebilirsin; her cümlede tekrarlama."
         ),
-        None => format!("{KISILIK_TALIMATI}\n- Konuştuğun kişinin adını bilmiyorsun; isimle hitap etme."),
+        None => format!(
+            "{KISILIK_TALIMATI}\n- Konuştuğun kişinin adını bilmiyorsun; isimle hitap etme."
+        ),
     }
 }
 
@@ -252,11 +276,27 @@ seni dinliyorum.";
 
 /// Kendine zarar verme / intihar belirtisi içeren ifadeler (sadeleştirilmiş yazımla).
 const KRIZ_IFADELERI: &[&str] = &[
-    "intihar", "kendimi oldur", "kendimi oldurc", "kendimi as", "olmek istiyorum",
-    "olmek isterim", "olsem", "olmeyi dusun", "yasamak istemiyorum", "yasamak istemiyom",
-    "yasamanin anlami yok", "yasamamin anlami yok", "canima kiy", "kendime zarar",
-    "bilegimi kes", "hayatima son", "olumcul dusunce", "her seyi bitir", "herseyi bitir",
-    "artik dayanamiyorum", "ortadan kaybolmak istiyorum",
+    "intihar",
+    "kendimi oldur",
+    "kendimi oldurc",
+    "kendimi as",
+    "olmek istiyorum",
+    "olmek isterim",
+    "olsem",
+    "olmeyi dusun",
+    "yasamak istemiyorum",
+    "yasamak istemiyom",
+    "yasamanin anlami yok",
+    "yasamamin anlami yok",
+    "canima kiy",
+    "kendime zarar",
+    "bilegimi kes",
+    "hayatima son",
+    "olumcul dusunce",
+    "her seyi bitir",
+    "herseyi bitir",
+    "artik dayanamiyorum",
+    "ortadan kaybolmak istiyorum",
 ];
 
 /// Türkçe karakterleri ve büyük harfleri sadeleştirir: "Ölmek İstiyorum" -> "olmek istiyorum".
@@ -339,7 +379,8 @@ pub fn notsuz_cevap(
     if kriz_sonrasi_mi(gecmis) {
         // Destek modunda seçilen kişilik (esprili, gerçekçi...) UYGULANMAZ: güvenlik öncelikli
         let talimat = format!("{}{DESTEK_TALIMATI}", kisilik(ad, "", mesaj));
-        let istem = format!("{mesaj}\n\n(2-4 kısa cümle, yalnızca düzgün Türkçe, madde işareti yok.)");
+        let istem =
+            format!("{mesaj}\n\n(2-4 kısa cümle, yalnızca düzgün Türkçe, madde işareti yok.)");
         sohbet.uret_sohbet(backend, &talimat, gecmis, &istem, 160, her_parca)?;
         return Ok(());
     }
@@ -347,7 +388,14 @@ pub fn notsuz_cevap(
         return Ok(()); // istemci gitti
     }
     let istem = format!("{mesaj}\n\n{}", mesaj_notu(tarz));
-    sohbet.uret_sohbet(backend, &kisilik(ad, tarz, mesaj), gecmis, &istem, 700, her_parca)?;
+    sohbet.uret_sohbet(
+        backend,
+        &kisilik(ad, tarz, mesaj),
+        gecmis,
+        &istem,
+        700,
+        her_parca,
+    )?;
     Ok(())
 }
 
@@ -370,8 +418,15 @@ pub fn ek_istemi(mesaj: &str, ekler: &[Ek]) -> String {
         }
         istem.push('\n');
     }
-    let mesaj = if mesaj.trim().is_empty() { "Bu dosyayı özetler misin?" } else { mesaj };
-    let _ = write!(istem, "Kullanıcının mesajı: {mesaj}\n\n(Cevabı yalnızca Türkçe yaz.)");
+    let mesaj = if mesaj.trim().is_empty() {
+        "Bu dosyayı özetler misin?"
+    } else {
+        mesaj
+    };
+    let _ = write!(
+        istem,
+        "Kullanıcının mesajı: {mesaj}\n\n(Cevabı yalnızca Türkçe yaz.)"
+    );
     istem
 }
 
@@ -390,7 +445,14 @@ pub fn ekli_cevap(
          içeriğine dayanarak cevapla; dosyada olmayan bir şeyi dosyada varmış gibi söyleme.",
         kisilik(ad, tarz, "")
     );
-    sohbet.uret_sohbet(backend, &talimat, gecmis, &ek_istemi(mesaj, ekler), 900, her_parca)?;
+    sohbet.uret_sohbet(
+        backend,
+        &talimat,
+        gecmis,
+        &ek_istemi(mesaj, ekler),
+        900,
+        her_parca,
+    )?;
     Ok(())
 }
 
@@ -454,51 +516,84 @@ pub fn ilgili_parcalar<'a>(
     k: usize,
 ) -> Result<Vec<Sonuc<'a>>> {
     let v = oturum.gom(soru)?;
-    anyhow::ensure!(v.len() == depo.boyut, "embedding boyutu indeksle uyuşmuyor; yeniden indeksleyin");
+    anyhow::ensure!(
+        v.len() == depo.boyut,
+        "embedding boyutu indeksle uyuşmuyor; yeniden indeksleyin"
+    );
     Ok(hibrit_ara(depo, &v, soru, k, Some(BENZERLIK_ESIGI)))
 }
 
 /// Deneysel lexical sıralama ve vektör sıralamasını RRF ile birleştirir.
-pub fn hibrit_ara<'a>(depo: &'a Depo, v: &[f32], soru: &str, k: usize, esik: Option<f32>) -> Vec<Sonuc<'a>> {
+pub fn hibrit_ara<'a>(
+    depo: &'a Depo,
+    v: &[f32],
+    soru: &str,
+    k: usize,
+    esik: Option<f32>,
+) -> Vec<Sonuc<'a>> {
     use std::collections::{BTreeMap, BTreeSet};
     fn terimler(metin: &str) -> impl Iterator<Item = String> + '_ {
-        metin.split(|c: char| !c.is_alphanumeric() && c != '_')
-            .filter(|s| !s.is_empty()).map(str::to_lowercase)
+        metin
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .filter(|s| !s.is_empty())
+            .map(str::to_lowercase)
     }
 
     let sorgu: Vec<_> = terimler(soru)
         .filter(|s| !matches!(s.as_str(), "nedir" | "nelerdir" | "ne" | "açıkla" | "anlat"))
         .collect();
     let terim: BTreeSet<_> = sorgu.iter().cloned().collect();
-    let dogrudan_eslesme: Vec<_> = depo.parcalar.iter().map(|p| {
-        sorgu.len() >= 2 && terimler(&p.metin).collect::<Vec<_>>()
-            .windows(sorgu.len()).any(|pencere| pencere == sorgu.as_slice())
-    }).collect();
-    let istatistik: Vec<_> = depo.parcalar.iter().map(|p| {
-        let mut sayac = BTreeMap::new();
-        let mut uzunluk = 0;
-        for s in terimler(&p.metin) {
-            uzunluk += 1;
-            if terim.contains(&s) { *sayac.entry(s).or_insert(0usize) += 1; }
-        }
-        (sayac, uzunluk)
-    }).collect();
+    let dogrudan_eslesme: Vec<_> = depo
+        .parcalar
+        .iter()
+        .map(|p| {
+            sorgu.len() >= 2
+                && terimler(&p.metin)
+                    .collect::<Vec<_>>()
+                    .windows(sorgu.len())
+                    .any(|pencere| pencere == sorgu.as_slice())
+        })
+        .collect();
+    let istatistik: Vec<_> = depo
+        .parcalar
+        .iter()
+        .map(|p| {
+            let mut sayac = BTreeMap::new();
+            let mut uzunluk = 0;
+            for s in terimler(&p.metin) {
+                uzunluk += 1;
+                if terim.contains(&s) {
+                    *sayac.entry(s).or_insert(0usize) += 1;
+                }
+            }
+            (sayac, uzunluk)
+        })
+        .collect();
     let n = depo.adet as f64;
     let ortalama = (istatistik.iter().map(|(_, l)| l).sum::<usize>() as f64 / n.max(1.0)).max(1.0);
     let mut belge_frekansi = BTreeMap::new();
     for (sayac, _) in &istatistik {
-        for s in sayac.keys() { *belge_frekansi.entry(s).or_insert(0usize) += 1; }
+        for s in sayac.keys() {
+            *belge_frekansi.entry(s).or_insert(0usize) += 1;
+        }
     }
-    let mut lexical: Vec<_> = istatistik.iter().enumerate().filter(|(_, (s, _))| !s.is_empty())
+    let mut lexical: Vec<_> = istatistik
+        .iter()
+        .enumerate()
+        .filter(|(_, (s, _))| !s.is_empty())
         .map(|(i, (sayac, l))| {
-            let skor: f64 = sayac.iter().map(|(s, f)| {
-                let df = belge_frekansi[s] as f64;
-                let idf = ((n - df + 0.5) / (df + 0.5)).ln_1p();
-                let f = *f as f64;
-                idf * (f * 2.2) / (f + 1.2 * (0.25 + 0.75 * *l as f64 / ortalama))
-            }).sum();
+            let skor: f64 = sayac
+                .iter()
+                .map(|(s, f)| {
+                    let df = belge_frekansi[s] as f64;
+                    let idf = ((n - df + 0.5) / (df + 0.5)).ln_1p();
+                    let f = *f as f64;
+                    idf * (f * 2.2) / (f + 1.2 * (0.25 + 0.75 * *l as f64 / ortalama))
+                })
+                .sum();
             (i, skor)
-        }).collect();
+        })
+        .collect();
     lexical.sort_by(|a, b| b.1.total_cmp(&a.1));
     let aday = k.saturating_mul(4).max(20);
     let semantik = depo.skorlari_sirala(v);
@@ -506,20 +601,39 @@ pub fn hibrit_ara<'a>(depo: &'a Depo, v: &[f32], soru: &str, k: usize, esik: Opt
     let mut rrf = vec![0.0f64; depo.adet];
     for (sira, (skor, i)) in semantik.into_iter().enumerate() {
         cosine[i] = skor;
-        if sira < aday { rrf[i] += 1.0 / (61 + sira) as f64; }
+        if sira < aday {
+            rrf[i] += 1.0 / (61 + sira) as f64;
+        }
     }
     for (sira, (i, _)) in lexical.into_iter().take(aday).enumerate() {
         rrf[i] += 1.0 / (61 + sira) as f64;
     }
     let mut sirali: Vec<_> = (0..depo.adet)
-        .filter(|&i| rrf[i] > 0.0 && cosine[i].is_finite() && (dogrudan_eslesme[i] || esik.is_none_or(|e| cosine[i] >= e)))
+        .filter(|&i| {
+            rrf[i] > 0.0
+                && cosine[i].is_finite()
+                && (dogrudan_eslesme[i] || esik.is_none_or(|e| cosine[i] >= e))
+        })
         .collect();
-    sirali.sort_by(|&a, &b| dogrudan_eslesme[b].cmp(&dogrudan_eslesme[a]).then_with(|| rrf[b].total_cmp(&rrf[a])).then_with(|| cosine[b].total_cmp(&cosine[a])));
+    sirali.sort_by(|&a, &b| {
+        dogrudan_eslesme[b]
+            .cmp(&dogrudan_eslesme[a])
+            .then_with(|| rrf[b].total_cmp(&rrf[a]))
+            .then_with(|| cosine[b].total_cmp(&cosine[a]))
+    });
     let mut gorulen = BTreeSet::new();
-    sirali.into_iter().filter(|&i| {
-        let p = &depo.parcalar[i];
-        gorulen.insert((&p.kaynak, p.sayfa_bas, p.sayfa_son, &p.metin))
-    }).take(k).map(|i| Sonuc { skor: cosine[i], parca: &depo.parcalar[i] }).collect()
+    sirali
+        .into_iter()
+        .filter(|&i| {
+            let p = &depo.parcalar[i];
+            gorulen.insert((&p.kaynak, p.sayfa_bas, p.sayfa_son, &p.metin))
+        })
+        .take(k)
+        .map(|i| Sonuc {
+            skor: cosine[i],
+            parca: &depo.parcalar[i],
+        })
+        .collect()
 }
 
 /// Adayları ayrı bir model çağrısıyla değerlendirir. Yanıt modeline sadece seçilen pasajlar
@@ -535,9 +649,15 @@ pub fn kanit_sec<'a, 'b>(
     for (i, s) in sonuclar.iter().enumerate() {
         let _ = writeln!(istem, "[{}]\n{}\n", i + 1, s.parca.metin);
     }
-    let _ = write!(istem, "Soru: {soru}\n\nDoğrudan cevap veren pasajların numaraları (hiçbiri için 0):");
+    let _ = write!(
+        istem,
+        "Soru: {soru}\n\nDoğrudan cevap veren pasajların numaraları (hiçbiri için 0):"
+    );
     let cikti = model.uret(backend, KANIT_SECIM_TALIMATI, &istem, 12, devam)?;
-    Ok(kanit_numaralari(&cikti, sonuclar.len()).into_iter().map(|i| &sonuclar[i]).collect())
+    Ok(kanit_numaralari(&cikti, sonuclar.len())
+        .into_iter()
+        .map(|i| &sonuclar[i])
+        .collect())
 }
 
 /// Seçim çıktısındaki pasaj numaralarını 0 tabanlı sıraya çevirir. Aralık dışı numaralar
@@ -618,11 +738,18 @@ pub fn indeksle(
 
     let mut parcalar = Vec::new();
     for yol in belge::dosyalari_bul(klasor)? {
-        let ad = yol.strip_prefix(klasor)?.to_string_lossy().replace('\\', "/");
+        let ad = yol
+            .strip_prefix(klasor)?
+            .to_string_lossy()
+            .replace('\\', "/");
         match belge::sayfalari_oku(&yol) {
             Ok(sayfalar) => {
                 let p = belge::parcala(&ad, &sayfalar);
-                ilerleme(&format!("{ad}: {} sayfa, {} parça", sayfalar.len(), p.len()));
+                ilerleme(&format!(
+                    "{ad}: {} sayfa, {} parça",
+                    sayfalar.len(),
+                    p.len()
+                ));
                 parcalar.extend(p);
             }
             // Bir dosya bozuksa tüm indekslemeyi durdurma, uyar ve devam et
@@ -641,7 +768,11 @@ pub fn indeksle(
             _ => vektorler.push(oturum.gom(&p.metin)?),
         }
     }
-    Ok(IndeksVerisi { parcalar, vektorler, onbellekten })
+    Ok(IndeksVerisi {
+        parcalar,
+        vektorler,
+        onbellekten,
+    })
 }
 
 #[cfg(test)]
@@ -672,7 +803,10 @@ mod testler {
         assert!(kisilik(None, "esprili", "naber").contains("ESPRİLİ"));
         assert!(kisilik(None, "akademik", "naber").contains("AKADEMİK"));
         // Bilinmeyen kişilik -> dengeli (ek satır yok)
-        assert_eq!(kisilik(None, "uydurma", "naber"), kisilik(None, "dengeli", "naber"));
+        assert_eq!(
+            kisilik(None, "uydurma", "naber"),
+            kisilik(None, "dengeli", "naber")
+        );
         assert_eq!(tarz_talimati(""), "");
     }
 
@@ -687,22 +821,34 @@ mod testler {
 
     #[test]
     fn uzun_ek_kesilir() {
-        let uzun = Ek { ad: "kitap.pdf".into(), metin: "ş".repeat(EK_KARAKTER_SINIRI * 2) };
+        let uzun = Ek {
+            ad: "kitap.pdf".into(),
+            metin: "ş".repeat(EK_KARAKTER_SINIRI * 2),
+        };
         let istem = ek_istemi("özetle", &[uzun]);
         assert!(istem.chars().count() < EK_KARAKTER_SINIRI + 500);
         assert!(istem.contains("kesildi"));
         assert!(istem.contains("Kullanıcının mesajı: özetle"));
         // Mesaj boşsa varsayılan istek kullanılır
-        let kisa = Ek { ad: "not.txt".into(), metin: "merhaba".into() };
+        let kisa = Ek {
+            ad: "not.txt".into(),
+            metin: "merhaba".into(),
+        };
         assert!(ek_istemi("  ", &[kisa]).contains("özetler misin"));
     }
 
     #[test]
     fn kriz_sonrasi_destek_modu() {
-        let m = |rol: &str, metin: &str| GecmisMesaj { rol: rol.into(), metin: metin.into() };
+        let m = |rol: &str, metin: &str| GecmisMesaj {
+            rol: rol.into(),
+            metin: metin.into(),
+        };
         let mut g = vec![m("kullanici", "merhaba"), m("asistan", "selam")];
         assert!(!kriz_sonrasi_mi(&g));
-        g.extend([m("kullanici", "hiç valla ölsem keşke"), m("asistan", KRIZ_MESAJI)]);
+        g.extend([
+            m("kullanici", "hiç valla ölsem keşke"),
+            m("asistan", KRIZ_MESAJI),
+        ]);
         assert!(kriz_sonrasi_mi(&g));
         // Üç kullanıcı mesajı boyunca kriz geçmezse normal moda dönülür
         for _ in 0..3 {

@@ -100,7 +100,11 @@ impl Default for Gozlem {
 
 fn kisalt(s: &str, n: usize) -> String {
     let s: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    if s.chars().count() > n { format!("{}…", s.chars().take(n).collect::<String>()) } else { s }
+    if s.chars().count() > n {
+        format!("{}…", s.chars().take(n).collect::<String>())
+    } else {
+        s
+    }
 }
 
 impl Gozlem {
@@ -115,7 +119,11 @@ impl Gozlem {
             adimlar: vec![Adim {
                 ms: 0,
                 ad: "Kuyruğa alındı".into(),
-                detay: if onunde == 0 { "önünde iş yok".into() } else { format!("önünde {onunde} iş var") },
+                detay: if onunde == 0 {
+                    "önünde iş yok".into()
+                } else {
+                    format!("önünde {onunde} iş var")
+                },
             }],
             durum: "kuyrukta",
             token: 0,
@@ -145,7 +153,11 @@ impl Gozlem {
     pub fn adim(&self, no: u64, ad: &str, detay: impl Into<String>) {
         let detay = detay.into();
         self.duzenle(no, |y| {
-            y.adimlar.push(Adim { ms: y.baslangic.elapsed().as_millis() as u64, ad: ad.into(), detay });
+            y.adimlar.push(Adim {
+                ms: y.baslangic.elapsed().as_millis() as u64,
+                ad: ad.into(),
+                detay,
+            });
         });
     }
 
@@ -156,7 +168,11 @@ impl Gozlem {
             y.durum = "isleniyor";
             let bekleme = y.baslangic.elapsed().as_millis() as u64;
             y.kuyruk_ms = Some(bekleme);
-            y.adimlar.push(Adim { ms: bekleme, ad: "İşçi aldı".into(), detay: format!("{bekleme} ms kuyrukta bekledi") });
+            y.adimlar.push(Adim {
+                ms: bekleme,
+                ad: "İşçi aldı".into(),
+                detay: format!("{bekleme} ms kuyrukta bekledi"),
+            });
         });
     }
 
@@ -182,7 +198,11 @@ impl Gozlem {
                 let ms = simdi.duration_since(y.baslangic).as_millis() as u64;
                 y.uretim_baslangic = Some(simdi);
                 y.ilk_parca_ms = Some(ms);
-                y.adimlar.push(Adim { ms, ad: "İlk akış parçası".into(), detay: String::new() });
+                y.adimlar.push(Adim {
+                    ms,
+                    ad: "İlk akış parçası".into(),
+                    detay: String::new(),
+                });
             }
         });
     }
@@ -198,7 +218,11 @@ impl Gozlem {
     }
 
     pub fn bitir(&self, no: u64, hata: Option<String>) {
-        let (sayac, durum) = if hata.is_some() { (&self.basarisiz, "hata") } else { (&self.basarili, "bitti") };
+        let (sayac, durum) = if hata.is_some() {
+            (&self.basarisiz, "hata")
+        } else {
+            (&self.basarili, "bitti")
+        };
         sayac.fetch_add(1, SeqCst);
         self.sonlandir(no, hata, durum);
     }
@@ -209,8 +233,12 @@ impl Gozlem {
             let ms = y.baslangic.elapsed().as_millis() as u64;
             y.sure_ms = Some(ms);
             y.durum = durum;
-            if durum == "bitti" && let Ok(mut gecikme) = self.gecikmeler.lock() {
-                if gecikme.len() >= 256 { gecikme.pop_front(); }
+            if durum == "bitti"
+                && let Ok(mut gecikme) = self.gecikmeler.lock()
+            {
+                if gecikme.len() >= 256 {
+                    gecikme.pop_front();
+                }
                 gecikme.push_back(ms);
             }
             let detay = match (&hata, y.uretim_baslangic) {
@@ -221,7 +249,16 @@ impl Gozlem {
                 }
                 _ => "sabit metin (model çalışmadı)".into(),
             };
-            y.adimlar.push(Adim { ms, ad: match durum { "iptal" => "İptal", "hata" => "Hata", _ => "Bitti" }.into(), detay });
+            y.adimlar.push(Adim {
+                ms,
+                ad: match durum {
+                    "iptal" => "İptal",
+                    "hata" => "Hata",
+                    _ => "Bitti",
+                }
+                .into(),
+                detay,
+            });
         });
     }
 
@@ -290,9 +327,17 @@ impl Gozlem {
                 })
             })
             .collect();
-        let mut gecikmeler = self.gecikmeler.lock().map(|m| m.iter().copied().collect::<Vec<_>>()).unwrap_or_default();
+        let mut gecikmeler = self
+            .gecikmeler
+            .lock()
+            .map(|m| m.iter().copied().collect::<Vec<_>>())
+            .unwrap_or_default();
         gecikmeler.sort_unstable();
-        let yuzdelik = |p: usize| gecikmeler.get((gecikmeler.len() * p).div_ceil(100).saturating_sub(1)).copied();
+        let yuzdelik = |p: usize| {
+            gecikmeler
+                .get((gecikmeler.len() * p).div_ceil(100).saturating_sub(1))
+                .copied()
+        };
         serde_json::json!({
             "genel": genel,
             "istekler": {
@@ -354,8 +399,17 @@ mod tests {
 
     #[test]
     fn gpu_satiri() {
-        let g = gpu_satiri_coz("NVIDIA GeForce RTX 3050 6GB Laptop GPU, 4606, 6144, 37, 52").unwrap();
-        assert_eq!((g.bellek_kullanilan_mb, g.bellek_toplam_mb, g.kullanim_yuzde, g.sicaklik), (4606, 6144, 37, 52));
+        let g =
+            gpu_satiri_coz("NVIDIA GeForce RTX 3050 6GB Laptop GPU, 4606, 6144, 37, 52").unwrap();
+        assert_eq!(
+            (
+                g.bellek_kullanilan_mb,
+                g.bellek_toplam_mb,
+                g.kullanim_yuzde,
+                g.sicaklik
+            ),
+            (4606, 6144, 37, 52)
+        );
         assert!(gpu_satiri_coz("bozuk").is_none());
     }
 
@@ -383,6 +437,9 @@ mod tests {
         assert_eq!(ilk["token"], 5);
         assert_eq!(v["token_toplam"], 5);
         let metin = v.to_string();
-        assert!(!metin.contains("özel bir dert"), "gizli metin hiçbir alanda sızmamalı");
+        assert!(
+            !metin.contains("özel bir dert"),
+            "gizli metin hiçbir alanda sızmamalı"
+        );
     }
 }

@@ -29,7 +29,10 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(name = "ders-asistani", about = "Yakamoz AI: internetsiz yapay zeka asistanı")]
+#[command(
+    name = "ders-asistani",
+    about = "Yakamoz AI: internetsiz yapay zeka asistanı"
+)]
 struct Cli {
     /// Ders modeli: notlara dayalı cevaplar ve belge ekleri (GGUF)
     #[arg(long, default_value = "../models/qwen2.5-7b-instruct-q4_k_m.gguf")]
@@ -147,9 +150,19 @@ fn main() -> Result<()> {
             let gommeci = gomme::Gommeci::yukle(&backend, &cli.gomme_model)?;
             let mut oturum = gommeci.oturum(&backend)?;
             let onceki = depo::Depo::ac(&cli.indeks).ok();
-            let veri = rag::indeksle(&mut oturum, &cli.notlar, onceki.as_ref().filter(|d| d.boyut == gommeci.boyut()), |m| eprintln!("  {m}"))?;
+            let veri = rag::indeksle(
+                &mut oturum,
+                &cli.notlar,
+                onceki.as_ref().filter(|d| d.boyut == gommeci.boyut()),
+                |m| eprintln!("  {m}"),
+            )?;
             drop(onceki); // mmap'i kapat ki dosyanın üzerine yazabilelim
-            depo::kaydet(&cli.indeks, gommeci.boyut(), &veri.vektorler, &veri.parcalar)?;
+            depo::kaydet(
+                &cli.indeks,
+                gommeci.boyut(),
+                &veri.vektorler,
+                &veri.parcalar,
+            )?;
             eprintln!(
                 "İndeks hazır: {} parça ({} önbellekten), {:.1} sn",
                 veri.parcalar.len(),
@@ -159,28 +172,49 @@ fn main() -> Result<()> {
             Ok(())
         }
 
-        Komut::Ara { sorgu, k, hibrit, esik, json } => {
+        Komut::Ara {
+            sorgu,
+            k,
+            hibrit,
+            esik,
+            json,
+        } => {
             let backend = llm::motoru_baslat()?;
             let gommeci = gomme::Gommeci::yukle(&backend, &cli.gomme_model)?;
             let depo = depo::Depo::ac(&cli.indeks)?;
             let t = Instant::now();
             let v = gommeci.oturum(&backend)?.gom(&sorgu)?;
             anyhow::ensure!(v.len() == depo.boyut, "embedding boyutu indeksle uyuşmuyor");
-            anyhow::ensure!(esik.is_none_or(|e| (-1.0..=1.0).contains(&e)), "eşik -1 ile 1 arasında olmalı");
+            anyhow::ensure!(
+                esik.is_none_or(|e| (-1.0..=1.0).contains(&e)),
+                "eşik -1 ile 1 arasında olmalı"
+            );
             let sonuclar = if hibrit {
                 rag::hibrit_ara(&depo, &v, &sorgu, k, esik)
             } else {
-                depo.ara(&v, k).into_iter().filter(|s| esik.is_none_or(|e| s.skor >= e)).collect()
+                depo.ara(&v, k)
+                    .into_iter()
+                    .filter(|s| esik.is_none_or(|e| s.skor >= e))
+                    .collect()
             };
             if json {
-                let liste: Vec<_> = sonuclar.iter().map(|s| serde_json::json!({
-                    "kaynak": s.parca.kaynak, "sayfa_bas": s.parca.sayfa_bas,
-                    "sayfa_son": s.parca.sayfa_son, "cosine": s.skor,
-                })).collect();
+                let liste: Vec<_> = sonuclar
+                    .iter()
+                    .map(|s| {
+                        serde_json::json!({
+                            "kaynak": s.parca.kaynak, "sayfa_bas": s.parca.sayfa_bas,
+                            "sayfa_son": s.parca.sayfa_son, "cosine": s.skor,
+                        })
+                    })
+                    .collect();
                 println!("{}", serde_json::to_string(&liste)?);
                 return Ok(());
             }
-            eprintln!("({} parça içinde {:.0} ms)\n", depo.adet, t.elapsed().as_secs_f64() * 1000.0);
+            eprintln!(
+                "({} parça içinde {:.0} ms)\n",
+                depo.adet,
+                t.elapsed().as_secs_f64() * 1000.0
+            );
             for s in sonuclar {
                 let onizleme: String = s.parca.metin.chars().take(200).collect();
                 println!("[{:.3}] {}\n    {onizleme}...\n", s.skor, s.parca.etiket());
@@ -207,20 +241,41 @@ fn yerel_sor(
     eprintln!("Modeller hazır ({:.1} sn)", t0.elapsed().as_secs_f32());
 
     if rag::sohbet_mi(&sohbet, &backend, &[], soru)? {
-        rag::notsuz_cevap(&sohbet, &backend, rag::Muhatap::default(), soru, false, llm::terminale_yaz)?;
+        rag::notsuz_cevap(
+            &sohbet,
+            &backend,
+            rag::Muhatap::default(),
+            soru,
+            false,
+            llm::terminale_yaz,
+        )?;
         println!();
         return Ok(());
     }
     let sonuclar = rag::ilgili_parcalar(&mut gommeci.oturum(&backend)?, &depo, soru, k)?;
     if sonuclar.is_empty() {
-        rag::notsuz_cevap(&sohbet, &backend, rag::Muhatap::default(), soru, true, llm::terminale_yaz)?;
+        rag::notsuz_cevap(
+            &sohbet,
+            &backend,
+            rag::Muhatap::default(),
+            soru,
+            true,
+            llm::terminale_yaz,
+        )?;
         println!();
         return Ok(());
     }
     let secilen = rag::kanit_sec(&sohbet, &backend, soru, &sonuclar, |_| true)?;
     if secilen.is_empty() {
         // Benzer parça var ama soruyu doğrudan cevaplamıyor: genel bilgiyle, uyarıyla cevap
-        rag::notsuz_cevap(&sohbet, &backend, rag::Muhatap::default(), soru, true, llm::terminale_yaz)?;
+        rag::notsuz_cevap(
+            &sohbet,
+            &backend,
+            rag::Muhatap::default(),
+            soru,
+            true,
+            llm::terminale_yaz,
+        )?;
         println!();
         return Ok(());
     }
@@ -228,13 +283,24 @@ fn yerel_sor(
 
     let t1 = Instant::now();
     eprintln!();
-    let metin = sohbet.uret(&backend, rag::SISTEM_TALIMATI, &istem, 512, llm::terminale_yaz)?;
+    let metin = sohbet.uret(
+        &backend,
+        rag::SISTEM_TALIMATI,
+        &istem,
+        512,
+        llm::terminale_yaz,
+    )?;
     if metin.trim().is_empty() {
         println!("{}", rag::KANIT_BULUNAMADI);
     } else {
         println!("{}\n\nKaynaklar:", rag::kaynak_isaretleri(secilen.len()));
         for (i, s) in secilen.iter().enumerate() {
-            println!("  [{}] {} (benzerlik {:.2})", i + 1, s.parca.etiket(), s.skor);
+            println!(
+                "  [{}] {} (benzerlik {:.2})",
+                i + 1,
+                s.parca.etiket(),
+                s.skor
+            );
         }
     }
     eprintln!("\n[cevap {:.1} sn]", t1.elapsed().as_secs_f32());

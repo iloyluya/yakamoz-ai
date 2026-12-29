@@ -85,7 +85,10 @@ pub fn base64_coz(metin: &str) -> anyhow::Result<Vec<u8>> {
     };
     let mut cikti = Vec::with_capacity(metin.len() * 3 / 4);
     let (mut tampon, mut bit) = (0u32, 0u32);
-    for c in metin.bytes().filter(|c| !c.is_ascii_whitespace() && *c != b'=') {
+    for c in metin
+        .bytes()
+        .filter(|c| !c.is_ascii_whitespace() && *c != b'=')
+    {
         tampon = (tampon << 6) | deger(c)?;
         bit += 6;
         if bit >= 8 {
@@ -183,7 +186,11 @@ mod testler {
     #[test]
     fn gidis_donus() {
         let mut tampon = Vec::new();
-        let soru = SoruIstegi { soru: "satır1\nsatır2".into(), k: 3, ..Default::default() };
+        let soru = SoruIstegi {
+            soru: "satır1\nsatır2".into(),
+            k: 3,
+            ..Default::default()
+        };
         yaz(&mut tampon, &Istek::Sor(soru)).unwrap();
         yaz(&mut tampon, &Istek::Durum).unwrap();
         // Metin içindeki satır sonu kaçışlandı: toplam tam 2 gerçek satır var
@@ -194,7 +201,10 @@ mod testler {
             Istek::Sor(s) => assert_eq!((s.soru.as_str(), s.k), ("satır1\nsatır2", 3)),
             _ => panic!(),
         }
-        assert!(matches!(oku::<Istek>(&mut r).unwrap().unwrap(), Istek::Durum));
+        assert!(matches!(
+            oku::<Istek>(&mut r).unwrap().unwrap(),
+            Istek::Durum
+        ));
         assert!(oku::<Istek>(&mut r).unwrap().is_none());
     }
 
@@ -221,5 +231,4 @@ mod testler {
         assert!(oku::<Istek>(&mut r).unwrap().is_none());
         assert!(oku::<Istek>(&mut &b"{\"tip\":\"durum\"}"[..]).is_err());
     }
-
 }

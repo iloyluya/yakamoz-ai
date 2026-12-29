@@ -22,8 +22,8 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
+use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -79,7 +79,10 @@ pub struct Hesaplar {
 }
 
 fn simdi() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 fn hex(bayt: &[u8]) -> String {
@@ -111,7 +114,10 @@ fn kullanici_adi_denetle(ad: &str) -> Result<String> {
     if !(3..=32).contains(&uzunluk) {
         bail!("kullanıcı adı 3-32 karakter olmalı");
     }
-    if !ad.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.') {
+    if !ad
+        .chars()
+        .all(|c| c.is_alphanumeric() || c == '_' || c == '.')
+    {
         bail!("kullanıcı adında sadece harf, rakam, nokta ve alt çizgi olabilir");
     }
     Ok(ad)
@@ -127,13 +133,21 @@ impl Hesaplar {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Durum::default(),
             Err(e) => return Err(e.into()),
         };
-        anyhow::ensure!(durum.kullanicilar.iter().all(|k| k.id.len() == 16 && k.id.bytes().all(|b| b.is_ascii_hexdigit())),
-            "hesap dosyasında geçersiz kullanıcı kimliği");
+        anyhow::ensure!(
+            durum
+                .kullanicilar
+                .iter()
+                .all(|k| k.id.len() == 16 && k.id.bytes().all(|b| b.is_ascii_hexdigit())),
+            "hesap dosyasında geçersiz kullanıcı kimliği"
+        );
         let t = simdi();
         durum.oturumlar.retain(|_, o| o.bitis > t); // süresi dolanları at
         // Yönetici rolü sonradan eklendi: eski verilerde kimse yönetici değil -> en eski hesap olur
         let degisti = yoneticiyi_garantile(&mut durum);
-        let h = Self { klasor: klasor.to_path_buf(), durum: Mutex::new(durum) };
+        let h = Self {
+            klasor: klasor.to_path_buf(),
+            durum: Mutex::new(durum),
+        };
         if degisti {
             let d = h.kilit()?;
             h.kaydet(&d)?;
@@ -142,7 +156,10 @@ impl Hesaplar {
     }
 
     fn kaydet(&self, durum: &Durum) -> Result<()> {
-        atomik_yaz(&self.klasor.join("hesaplar.json"), &serde_json::to_vec_pretty(durum)?)
+        atomik_yaz(
+            &self.klasor.join("hesaplar.json"),
+            &serde_json::to_vec_pretty(durum)?,
+        )
     }
 
     fn guncelle<T>(&self, degisiklik: impl FnOnce(&mut Durum) -> Result<T>) -> Result<T> {
@@ -155,18 +172,34 @@ impl Hesaplar {
     }
 
     fn kilit(&self) -> Result<std::sync::MutexGuard<'_, Durum>> {
-        self.durum.lock().map_err(|_| anyhow::anyhow!("hesap kilidi bozuk"))
+        self.durum
+            .lock()
+            .map_err(|_| anyhow::anyhow!("hesap kilidi bozuk"))
     }
 
     /// Yeni hesap açar ve oturum başlatır. Dönen değer: (oturum anahtarı, kimlik)
-    pub fn kayit(&self, kullanici_adi: &str, gorunen_ad: &str, parola: &str) -> Result<(String, Kimlik)> {
+    pub fn kayit(
+        &self,
+        kullanici_adi: &str,
+        gorunen_ad: &str,
+        parola: &str,
+    ) -> Result<(String, Kimlik)> {
         let kullanici_adi = kullanici_adi_denetle(kullanici_adi)?;
         let gorunen_ad = gorunen_ad.trim();
-        let gorunen_ad = if gorunen_ad.is_empty() { kullanici_adi.clone() } else { gorunen_ad.chars().take(40).collect() };
+        let gorunen_ad = if gorunen_ad.is_empty() {
+            kullanici_adi.clone()
+        } else {
+            gorunen_ad.chars().take(40).collect()
+        };
         if parola.chars().count() < 6 {
             bail!("parola en az 6 karakter olmalı");
         }
-        if self.kilit()?.kullanicilar.iter().any(|k| k.kullanici_adi == kullanici_adi) {
+        if self
+            .kilit()?
+            .kullanicilar
+            .iter()
+            .any(|k| k.kullanici_adi == kullanici_adi)
+        {
             bail!("bu kullanıcı adı alınmış");
         }
 
@@ -188,7 +221,10 @@ impl Hesaplar {
 
         self.guncelle(|d| {
             // Kilit bırakılmışken aynı ad alınmış olabilir (yarış durumu / race condition): tekrar bak
-            if d.kullanicilar.iter().any(|k| k.kullanici_adi == kullanici.kullanici_adi) {
+            if d.kullanicilar
+                .iter()
+                .any(|k| k.kullanici_adi == kullanici.kullanici_adi)
+            {
                 bail!("bu kullanıcı adı alınmış");
             }
             d.kullanicilar.push(kullanici);
@@ -202,16 +238,30 @@ impl Hesaplar {
     /// Kullanıcı adı + parola doğruysa oturum başlatır.
     pub fn giris(&self, kullanici_adi: &str, parola: &str) -> Result<(String, Kimlik)> {
         let ad = kullanici_adi.trim().to_lowercase();
-        let kullanici = self.kilit()?.kullanicilar.iter().find(|k| k.kullanici_adi == ad).cloned();
+        let kullanici = self
+            .kilit()?
+            .kullanicilar
+            .iter()
+            .find(|k| k.kullanici_adi == ad)
+            .cloned();
         // Kullanıcı yoksa da aynı hatayı ver: hangi adların kayıtlı olduğu dışarı sızmasın
-        let Some(kullanici) = kullanici else { bail!("kullanıcı adı veya parola hatalı") };
+        let Some(kullanici) = kullanici else {
+            bail!("kullanıcı adı veya parola hatalı")
+        };
 
-        let ozet = PasswordHash::new(&kullanici.parola_ozeti).map_err(|e| anyhow::anyhow!("kayıtlı özet bozuk: {e}"))?;
-        if Argon2::default().verify_password(parola.as_bytes(), &ozet).is_err() {
+        let ozet = PasswordHash::new(&kullanici.parola_ozeti)
+            .map_err(|e| anyhow::anyhow!("kayıtlı özet bozuk: {e}"))?;
+        if Argon2::default()
+            .verify_password(parola.as_bytes(), &ozet)
+            .is_err()
+        {
             bail!("kullanıcı adı veya parola hatalı");
         }
         self.guncelle(|d| {
-            let guncel = d.kullanicilar.iter().find(|k| k.id == kullanici.id && k.parola_ozeti == kullanici.parola_ozeti)
+            let guncel = d
+                .kullanicilar
+                .iter()
+                .find(|k| k.id == kullanici.id && k.parola_ozeti == kullanici.parola_ozeti)
                 .context("hesap değişti, yeniden giriş yapın")?;
             let kimlik = kimlik(guncel);
             let anahtar = Self::oturum_ekle(d, &kimlik.id)?;
@@ -224,7 +274,10 @@ impl Hesaplar {
         let anahtar = hex(&rastgele(32)?); // 256 bit
         d.oturumlar.insert(
             anahtar_ozeti(&anahtar),
-            Oturum { kullanici_id: kullanici_id.to_string(), bitis: simdi() + OTURUM_OMRU_SN },
+            Oturum {
+                kullanici_id: kullanici_id.to_string(),
+                bitis: simdi() + OTURUM_OMRU_SN,
+            },
         );
         Ok(anahtar)
     }
@@ -236,11 +289,18 @@ impl Hesaplar {
         if o.bitis <= simdi() {
             return None;
         }
-        d.kullanicilar.iter().find(|k| k.id == o.kullanici_id).map(kimlik)
+        d.kullanicilar
+            .iter()
+            .find(|k| k.id == o.kullanici_id)
+            .map(kimlik)
     }
 
     pub fn cikis(&self, anahtar: &str) -> Result<()> {
-        if !self.kilit()?.oturumlar.contains_key(&anahtar_ozeti(anahtar)) {
+        if !self
+            .kilit()?
+            .oturumlar
+            .contains_key(&anahtar_ozeti(anahtar))
+        {
             return Ok(());
         }
         self.guncelle(|d| {
@@ -258,8 +318,12 @@ impl Hesaplar {
             .find(|k| k.id == kullanici_id)
             .map(|k| k.parola_ozeti.clone())
             .context("kullanıcı bulunamadı")?;
-        let phc = PasswordHash::new(&ozet).map_err(|e| anyhow::anyhow!("kayıtlı özet bozuk: {e}"))?;
-        Ok(Argon2::default().verify_password(parola.as_bytes(), &phc).is_ok().then_some(ozet))
+        let phc =
+            PasswordHash::new(&ozet).map_err(|e| anyhow::anyhow!("kayıtlı özet bozuk: {e}"))?;
+        Ok(Argon2::default()
+            .verify_password(parola.as_bytes(), &phc)
+            .is_ok()
+            .then_some(ozet))
     }
 
     /// Görünen adı değiştirir.
@@ -269,7 +333,11 @@ impl Hesaplar {
             bail!("ad boş olamaz");
         }
         self.guncelle(|d| {
-            let kullanici = d.kullanicilar.iter_mut().find(|x| x.id == k.id).context("kullanıcı bulunamadı")?;
+            let kullanici = d
+                .kullanicilar
+                .iter_mut()
+                .find(|x| x.id == k.id)
+                .context("kullanıcı bulunamadı")?;
             kullanici.gorunen_ad = yeni;
             let sonuc = kimlik(kullanici);
             Ok(sonuc)
@@ -282,7 +350,11 @@ impl Hesaplar {
             bail!("bilinmeyen kişilik");
         }
         self.guncelle(|d| {
-            let kullanici = d.kullanicilar.iter_mut().find(|x| x.id == k.id).context("kullanıcı bulunamadı")?;
+            let kullanici = d
+                .kullanicilar
+                .iter_mut()
+                .find(|x| x.id == k.id)
+                .context("kullanıcı bulunamadı")?;
             kullanici.kisilik = yeni.to_string();
             let sonuc = kimlik(kullanici);
             Ok(sonuc)
@@ -291,7 +363,13 @@ impl Hesaplar {
 
     /// Parolayı değiştirir. Güvenlik için bu oturum dışındaki TÜM oturumlar kapatılır
     /// (parola çalındıysa, onu kullanan başka bir cihaz da atılmış olur).
-    pub fn parola_degistir(&self, k: &Kimlik, mevcut_anahtar: &str, eski: &str, yeni: &str) -> Result<()> {
+    pub fn parola_degistir(
+        &self,
+        k: &Kimlik,
+        mevcut_anahtar: &str,
+        eski: &str,
+        yeni: &str,
+    ) -> Result<()> {
         if yeni.chars().count() < 6 {
             bail!("yeni parola en az 6 karakter olmalı");
         }
@@ -305,11 +383,15 @@ impl Hesaplar {
             .map_err(|e| anyhow::anyhow!("parola özetlenemedi: {e}"))?
             .to_string();
         self.guncelle(|d| {
-            let kullanici = d.kullanicilar.iter_mut().find(|x| x.id == k.id && x.parola_ozeti == eski_ozet)
+            let kullanici = d
+                .kullanicilar
+                .iter_mut()
+                .find(|x| x.id == k.id && x.parola_ozeti == eski_ozet)
                 .context("hesap değişti, yeniden deneyin")?;
             kullanici.parola_ozeti = ozet;
             let bu = anahtar_ozeti(mevcut_anahtar);
-            d.oturumlar.retain(|ozet, o| o.kullanici_id != k.id || *ozet == bu);
+            d.oturumlar
+                .retain(|ozet, o| o.kullanici_id != k.id || *ozet == bu);
             Ok(())
         })
     }
@@ -319,7 +401,8 @@ impl Hesaplar {
         self.guncelle(|d| {
             let bu = anahtar_ozeti(mevcut_anahtar);
             let once = d.oturumlar.len();
-            d.oturumlar.retain(|ozet, o| o.kullanici_id != k.id || *ozet == bu);
+            d.oturumlar
+                .retain(|ozet, o| o.kullanici_id != k.id || *ozet == bu);
             let kapanan = once - d.oturumlar.len();
             Ok(kapanan)
         })
@@ -333,13 +416,22 @@ impl Hesaplar {
             bail!("parola hatalı");
         };
         self.guncelle(|d| {
-            anyhow::ensure!(d.kullanicilar.iter().any(|x| x.id == k.id && x.parola_ozeti == ozet), "hesap değişti, yeniden deneyin");
+            anyhow::ensure!(
+                d.kullanicilar
+                    .iter()
+                    .any(|x| x.id == k.id && x.parola_ozeti == ozet),
+                "hesap değişti, yeniden deneyin"
+            );
             d.kullanicilar.retain(|x| x.id != k.id);
             d.oturumlar.retain(|_, o| o.kullanici_id != k.id);
             yoneticiyi_garantile(d);
             Ok(())
         })?;
-        match std::fs::remove_dir_all(self.klasor.join("sohbetler").join(format!("{}-dersler", k.id))) {
+        match std::fs::remove_dir_all(
+            self.klasor
+                .join("sohbetler")
+                .join(format!("{}-dersler", k.id)),
+        ) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
             _ => {}
         }
@@ -362,7 +454,9 @@ impl Hesaplar {
         for giris in okuyucu {
             let giris = giris?;
             // Bağlantılar (symlink) is_dir sayılmaz, atlanır
-            if !giris.file_type()?.is_dir() || !giris.file_name().to_string_lossy().ends_with("-dersler") {
+            if !giris.file_type()?.is_dir()
+                || !giris.file_name().to_string_lossy().ends_with("-dersler")
+            {
                 continue;
             }
             match std::fs::remove_file(giris.path().join(format!("ders-{ders}.json"))) {
@@ -376,7 +470,9 @@ impl Hesaplar {
 
     fn sohbet_yolu(&self, kullanici_id: &str) -> PathBuf {
         // id sadece hex karakterlerden oluşur (biz ürettik), yol dışına çıkamaz
-        self.klasor.join("sohbetler").join(format!("{kullanici_id}.json"))
+        self.klasor
+            .join("sohbetler")
+            .join(format!("{kullanici_id}.json"))
     }
 
     pub fn kullanici_listesi(&self) -> Result<Vec<Kimlik>> {
@@ -385,7 +481,9 @@ impl Hesaplar {
 
     fn sohbet_dosya_yolu(&self, kullanici_id: &str, ders: Option<&str>) -> PathBuf {
         if let Some(ders) = ders {
-            self.klasor.join("sohbetler").join(format!("{kullanici_id}-dersler"))
+            self.klasor
+                .join("sohbetler")
+                .join(format!("{kullanici_id}-dersler"))
                 .join(format!("ders-{ders}.json"))
         } else {
             self.sohbet_yolu(kullanici_id)
@@ -395,7 +493,10 @@ impl Hesaplar {
     /// Kullanıcının sohbetlerini ham JSON olarak döndürür (yoksa "[]").
     pub fn sohbetleri_oku(&self, k: &Kimlik, ders: Option<&str>) -> Result<Vec<u8>> {
         let d = self.kilit()?;
-        anyhow::ensure!(d.kullanicilar.iter().any(|x| x.id == k.id), "kullanıcı bulunamadı");
+        anyhow::ensure!(
+            d.kullanicilar.iter().any(|x| x.id == k.id),
+            "kullanıcı bulunamadı"
+        );
         match std::fs::read(self.sohbet_dosya_yolu(&k.id, ders)) {
             Ok(b) => Ok(b),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(b"[]".to_vec()),
@@ -414,7 +515,10 @@ impl Hesaplar {
             bail!("sohbetler bir dizi olmalı");
         }
         let d = self.kilit()?;
-        anyhow::ensure!(d.kullanicilar.iter().any(|x| x.id == k.id), "kullanıcı bulunamadı");
+        anyhow::ensure!(
+            d.kullanicilar.iter().any(|x| x.id == k.id),
+            "kullanıcı bulunamadı"
+        );
         let yol = self.sohbet_dosya_yolu(&k.id, ders);
         if let Some(klasor) = yol.parent() {
             std::fs::create_dir_all(klasor)?;
@@ -428,7 +532,11 @@ fn kimlik(k: &Kullanici) -> Kimlik {
         id: k.id.clone(),
         kullanici_adi: k.kullanici_adi.clone(),
         gorunen_ad: k.gorunen_ad.clone(),
-        kisilik: if k.kisilik.is_empty() { "dengeli".into() } else { k.kisilik.clone() },
+        kisilik: if k.kisilik.is_empty() {
+            "dengeli".into()
+        } else {
+            k.kisilik.clone()
+        },
         yonetici: k.yonetici,
     }
 }
@@ -450,7 +558,8 @@ mod testler {
     use super::*;
 
     fn gecici_klasor(ad: &str) -> PathBuf {
-        let k = std::env::temp_dir().join(format!("yakamoz-test-{ad}-{}", hex(&rastgele(4).unwrap())));
+        let k =
+            std::env::temp_dir().join(format!("yakamoz-test-{ad}-{}", hex(&rastgele(4).unwrap())));
         std::fs::create_dir_all(&k).unwrap();
         k
     }
@@ -463,13 +572,19 @@ mod testler {
         assert_eq!(kimlik.kullanici_adi, "ilayda");
         assert_eq!(h.dogrula(&anahtar).unwrap().gorunen_ad, "İlayda");
 
-        assert!(h.kayit("ilayda", "", "baskaparola").is_err(), "aynı ad ikinci kez alınamaz");
+        assert!(
+            h.kayit("ilayda", "", "baskaparola").is_err(),
+            "aynı ad ikinci kez alınamaz"
+        );
         assert!(h.giris("ilayda", "yanlis!!").is_err());
         assert!(h.giris("yok_boyle_biri", "gizli123").is_err());
         let (anahtar2, _) = h.giris("ILAYDA", "gizli123").unwrap();
 
         h.cikis(&anahtar).unwrap();
-        assert!(h.dogrula(&anahtar).is_none(), "çıkıştan sonra oturum geçersiz");
+        assert!(
+            h.dogrula(&anahtar).is_none(),
+            "çıkıştan sonra oturum geçersiz"
+        );
         assert!(h.dogrula(&anahtar2).is_some(), "diğer oturum etkilenmez");
 
         // Diskten yeniden açınca kullanıcı ve oturum korunur; parola düz metin saklanmaz
@@ -477,7 +592,10 @@ mod testler {
         assert!(h2.dogrula(&anahtar2).is_some());
         let dosya = std::fs::read_to_string(klasor.join("hesaplar.json")).unwrap();
         assert!(!dosya.contains("gizli123"));
-        assert!(!dosya.contains(&anahtar2), "oturum anahtarı diskte açık saklanmaz");
+        assert!(
+            !dosya.contains(&anahtar2),
+            "oturum anahtarı diskte açık saklanmaz"
+        );
         let _ = std::fs::remove_dir_all(klasor);
     }
 
@@ -495,8 +613,14 @@ mod testler {
         let (_, ikinci) = h.kayit("ayse", "Ayşe", "parola2").unwrap();
         assert!(!ikinci.yonetici, "sonraki hesaplar yönetici değil");
         assert_eq!(k.kisilik, "dengeli", "varsayılan kişilik");
-        assert_eq!(h.kisilik_degistir(&k, "akademik").unwrap().kisilik, "akademik");
-        assert!(h.kisilik_degistir(&k, "kotu_niyetli").is_err(), "listede olmayan kabul edilmez");
+        assert_eq!(
+            h.kisilik_degistir(&k, "akademik").unwrap().kisilik,
+            "akademik"
+        );
+        assert!(
+            h.kisilik_degistir(&k, "kotu_niyetli").is_err(),
+            "listede olmayan kabul edilmez"
+        );
         assert_eq!(h.dogrula(&a1).unwrap().kisilik, "akademik");
 
         // Parola değişince diğer cihaz atılır, bu cihaz kalır
@@ -535,19 +659,28 @@ mod testler {
         let h = Hesaplar::ac(&klasor).unwrap();
         let (_, k) = h.kayit("ayse", "", "parola1").unwrap();
         assert_eq!(h.sohbetleri_oku(&k, None).unwrap(), b"[]");
-        h.sohbetleri_yaz(&k, None, br#"[{"id":"x","mesajlar":[]}]"#).unwrap();
-        assert!(String::from_utf8(h.sohbetleri_oku(&k, None).unwrap()).unwrap().contains("\"x\""));
+        h.sohbetleri_yaz(&k, None, br#"[{"id":"x","mesajlar":[]}]"#)
+            .unwrap();
+        assert!(
+            String::from_utf8(h.sohbetleri_oku(&k, None).unwrap())
+                .unwrap()
+                .contains("\"x\"")
+        );
         h.sohbetleri_yaz(&k, Some("yaz-305"), b"[1]").unwrap();
         assert_eq!(h.sohbetleri_oku(&k, Some("yaz-305")).unwrap(), b"[1]");
         assert_eq!(h.sohbetleri_oku(&k, Some("yaz-315")).unwrap(), b"[]");
-        assert!(h.sohbetleri_yaz(&k, None, b"{}").is_err(), "dizi olmayan reddedilir");
+        assert!(
+            h.sohbetleri_yaz(&k, None, b"{}").is_err(),
+            "dizi olmayan reddedilir"
+        );
         assert!(h.sohbetleri_yaz(&k, None, b"bozuk").is_err());
         let _ = std::fs::remove_dir_all(klasor);
     }
 
     #[test]
     fn disk_hatasinda_hesap_durumu_degismez() {
-        let klasor = std::env::temp_dir().join(format!("yakamoz_hesap_yazma_hatasi_{}", std::process::id()));
+        let klasor =
+            std::env::temp_dir().join(format!("yakamoz_hesap_yazma_hatasi_{}", std::process::id()));
         let h = Hesaplar::ac(&klasor).unwrap();
         let (anahtar, k) = h.kayit("deneme", "Eski", "sifre123").unwrap();
         let hedef = klasor.join("hesaplar.json");
@@ -558,5 +691,4 @@ mod testler {
         assert_eq!(h.dogrula(&anahtar).unwrap().gorunen_ad, "Eski");
         std::fs::remove_dir_all(klasor).unwrap();
     }
-
 }

@@ -79,15 +79,32 @@ impl Llm {
         let model = LlamaModel::load_from_file(backend, yol, &params)
             .with_context(|| format!("model yüklenemedi: {}", yol.display()))?;
         let yasakli = cjk_tokenleri(&model);
-        Ok(Self { model, yasakli, n_ctx: N_CTX_METIN, gorsel: None, sohbet_modu: false })
+        Ok(Self {
+            model,
+            yasakli,
+            n_ctx: N_CTX_METIN,
+            gorsel: None,
+            sohbet_modu: false,
+        })
     }
 
     /// Resim anlayan modeli yükler: dil modeli + görsel projektör (mmproj) dosyası.
-    pub fn gorsel_yukle(backend: &LlamaBackend, yol: &Path, mmproj: &Path, gpu_katman: u32) -> Result<Self> {
+    pub fn gorsel_yukle(
+        backend: &LlamaBackend,
+        yol: &Path,
+        mmproj: &Path,
+        gpu_katman: u32,
+    ) -> Result<Self> {
         let mut llm = Self::yukle(backend, yol, gpu_katman)?;
-        let params = MtmdContextParams { use_gpu: gpu_katman > 0, print_timings: false, ..Default::default() };
+        let params = MtmdContextParams {
+            use_gpu: gpu_katman > 0,
+            print_timings: false,
+            ..Default::default()
+        };
         let ctx = MtmdContext::init_from_file(&mmproj.to_string_lossy(), &llm.model, &params)
-            .map_err(|e| anyhow::anyhow!("görsel projektör yüklenemedi ({}): {e}", mmproj.display()))?;
+            .map_err(|e| {
+                anyhow::anyhow!("görsel projektör yüklenemedi ({}): {e}", mmproj.display())
+            })?;
         anyhow::ensure!(ctx.support_vision(), "bu projektör resim desteklemiyor");
         llm.n_ctx = N_CTX_GORSEL;
         llm.gorsel = Some(Mutex::new(ctx));
@@ -107,7 +124,16 @@ impl Llm {
     ) -> Result<String> {
         // Tek seferlik üretim (ör. SOHBET/BILGI sınıflandırması) her zaman düşük sıcaklık ve
         // sabit tohumla: aynı mesaj her seferinde aynı sınıfa düşmeli.
-        self.uret_ic(backend, sistem, &[], kullanici, &[], max_token, true, her_parca)
+        self.uret_ic(
+            backend,
+            sistem,
+            &[],
+            kullanici,
+            &[],
+            max_token,
+            true,
+            her_parca,
+        )
     }
 
     /// `uret` ile aynı, ama önceki sohbet mesajlarını da modele verir (çok turlu sohbet).
@@ -120,7 +146,15 @@ impl Llm {
         max_token: usize,
         her_parca: impl FnMut(&str) -> bool,
     ) -> Result<String> {
-        self.uret_resimli(backend, sistem, gecmis, kullanici, &[], max_token, her_parca)
+        self.uret_resimli(
+            backend,
+            sistem,
+            gecmis,
+            kullanici,
+            &[],
+            max_token,
+            her_parca,
+        )
     }
 
     /// Ortak üretim fonksiyonu. `resimler` boş değilse (ham PNG/JPEG baytları) son kullanıcı
@@ -139,7 +173,9 @@ impl Llm {
         max_token: usize,
         her_parca: impl FnMut(&str) -> bool,
     ) -> Result<String> {
-        self.uret_ic(backend, sistem, gecmis, kullanici, resimler, max_token, false, her_parca)
+        self.uret_ic(
+            backend, sistem, gecmis, kullanici, resimler, max_token, false, her_parca,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -160,7 +196,10 @@ impl Llm {
         // 1) Resimleri çöz (sadece görsel modelde)
         let mut gorsel = match (&self.gorsel, resimler.is_empty()) {
             (_, true) => None,
-            (Some(g), false) => Some(g.lock().map_err(|_| anyhow::anyhow!("projektör kilidi bozuk"))?),
+            (Some(g), false) => Some(
+                g.lock()
+                    .map_err(|_| anyhow::anyhow!("projektör kilidi bozuk"))?,
+            ),
             (None, false) => anyhow::bail!("bu model resim desteklemiyor"),
         };
         let bitmapler = match &gorsel {
@@ -168,8 +207,9 @@ impl Llm {
                 .iter()
                 .enumerate()
                 .map(|(i, r)| {
-                    MtmdBitmap::from_buffer(g, r, false)
-                        .map_err(|e| anyhow::anyhow!("{}. resim okunamadı (PNG/JPEG olmalı): {e}", i + 1))
+                    MtmdBitmap::from_buffer(g, r, false).map_err(|e| {
+                        anyhow::anyhow!("{}. resim okunamadı (PNG/JPEG olmalı): {e}", i + 1)
+                    })
                 })
                 .collect::<Result<Vec<_>>>()?,
             None => Vec::new(),
@@ -186,23 +226,34 @@ impl Llm {
         // 2) Mesajları modelin kendi sohbet şablonuna dök (Qwen: <|im_start|>..., Gemma: <start_of_turn>...)
         // Gemma gibi BOS (başlangıç) token'ı bekleyen modeller için add_special = true;
         // şablon BOS eklemediği için onu tokenizer ekler (Qwen'de BOS yok, etkisi olmaz).
-        let sablon = self.model.chat_template(None).context("sohbet şablonu yok")?;
+        let sablon = self
+            .model
+            .chat_template(None)
+            .context("sohbet şablonu yok")?;
         let mut bas = 0; // geçmişin kullanılan kısmı: gecmis[bas..]
         let istem = loop {
             let mut mesajlar = vec![LlamaChatMessage::new("system".into(), sistem.into())?];
             for m in &gecmis[bas..] {
-                let rol = if m.rol == "asistan" { "assistant" } else { "user" };
+                let rol = if m.rol == "asistan" {
+                    "assistant"
+                } else {
+                    "user"
+                };
                 mesajlar.push(LlamaChatMessage::new(rol.into(), m.metin.clone())?);
             }
             mesajlar.push(LlamaChatMessage::new("user".into(), kullanici.clone())?);
             let istem = self.model.apply_chat_template(&sablon, &mesajlar, true)?;
 
             // Sığıyor mu? (resim başına ~300 token pay bırak) Sığmıyorsa en eski mesajı at.
-            let uzunluk = vocab.tokenize(istem.as_bytes(), true, true).len() + bitmapler.len() * 300;
+            let uzunluk =
+                vocab.tokenize(istem.as_bytes(), true, true).len() + bitmapler.len() * 300;
             if uzunluk + max_token <= n_ctx {
                 break istem;
             }
-            anyhow::ensure!(bas < gecmis.len(), "istem çok uzun: {uzunluk} token (sınır {n_ctx})");
+            anyhow::ensure!(
+                bas < gecmis.len(),
+                "istem çok uzun: {uzunluk} token (sınır {n_ctx})"
+            );
             bas += 1;
         };
 
@@ -219,7 +270,11 @@ impl Llm {
         //    kodlayıcıdan geçirir, çıkan vektörleri metin token'larıyla aynı diziye yerleştirir.
         let mut batch = LlamaBatch::new(self.n_ctx as usize, 1);
         let (mut konum, mut son_indeks) = if let Some(g) = gorsel.as_deref_mut() {
-            let girdi = MtmdInputText { text: istem, add_special: true, parse_special: true };
+            let girdi = MtmdInputText {
+                text: istem,
+                add_special: true,
+                parse_special: true,
+            };
             let referanslar: Vec<&MtmdBitmap> = bitmapler.iter().collect();
             let parcalar = g
                 .tokenize(girdi, &referanslar)
@@ -248,7 +303,9 @@ impl Llm {
         //    - sohbet modunda sıcaklık daha yüksek ve tohum (seed) her seferinde farklı:
         //      0.3'te model gündelik sohbette tekdüzeleşip aynı kalıpları tekrarlıyordu.
         let (sicaklik, tohum) = if self.sohbet_modu && !sabit {
-            let zaman = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+            let zaman = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default();
             (0.45, zaman.subsec_nanos()) // 0.7 denendi: olmamış olaylar uydurmaya başladı
         } else {
             (0.3, 42)
@@ -265,7 +322,10 @@ impl Llm {
         // Asistanın son iki cevabını örnekleyiciye "daha önce üretilmiş" diye tanıt: böylece
         // tekrar cezası ve DRY önceki cevabı kelimesi kelimesine yinelemeyi de cezalandırır
         // (görüldü: "daha daha" mesajına bir önceki cevabın aynısı geldi).
-        let onceki: Vec<_> = gecmis[bas..].iter().filter(|m| m.rol == "asistan").collect();
+        let onceki: Vec<_> = gecmis[bas..]
+            .iter()
+            .filter(|m| m.rol == "asistan")
+            .collect();
         for m in &onceki[onceki.len().saturating_sub(2)..] {
             sampler.accept_many(vocab.tokenize(m.metin.as_bytes(), false, false));
         }
