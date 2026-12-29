@@ -14,6 +14,7 @@ mod dersler;
 mod dosya;
 mod gomme;
 mod hesap;
+mod hitap;
 mod http;
 mod istemci;
 mod llm;
@@ -283,9 +284,11 @@ fn yerel_sor(
 
     let t1 = Instant::now();
     eprintln!();
-    let metin = sohbet.uret(
+    // Sunucudaki ders cevabıyla aynı yol: "sen" dili filtresi de uygulanır
+    let metin = sohbet.uret_sohbet(
         &backend,
         rag::SISTEM_TALIMATI,
+        &[],
         &istem,
         512,
         llm::terminale_yaz,

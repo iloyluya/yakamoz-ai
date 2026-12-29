@@ -9,6 +9,7 @@
 - Ders cevabı yine parça parça akar. `A[1]` gibi köşeli parantezli ifadeler içeren cevaplar atılmaz, arayüzde kaynak rozetine dönüşmez.
 - Ders sohbetinde notlar soruyu cevaplamıyorsa "bulamadım" denir. Genel sohbette ise genel bilgiyle, uyarıyla cevap verilir.
 - Benzerlik eşiği 0,50. Asıl eleme kanıt seçiminde yapılır.
+- Hitap filtresi (`hitap.rs`): model talimata rağmen "kendinizi toparlayın" gibi resmi kalıplara kayıyordu. Kullanıcıya giden her cevap artık akış sırasında kelime kelime "sen" diline çevrilir: zamirler (size → sana), -iniz / -sınız ekleri (yapabilirsiniz → yapabilirsin, kitabınıza → kitabına) ve sık çoğul emirler (bakın → bak). Kod blokları ve "deniz", "yalnız" gibi kelimeler değişmez.
 - `cargo fmt` ile standart biçim, clippy uyarısız.
 
 ## Güvenlik ve dayanıklılık

@@ -3,8 +3,10 @@
 | Kontrol | Sonuç |
 |---|---|
 | Başlangıç GPU release testleri | 22 başarılı |
-| Son GPU release testleri | 37 başarılı, 1 sentetik benchmark ayrı çalışır |
+| Son GPU release testleri | 41 başarılı, 1 sentetik benchmark ayrı çalışır |
 | Ders modülü (dersler.rs) | 6 test: ders kodu denetimi, kalıcılık, rollere göre erişim, belge ve indeks durumu, ders silme ve aynı kodla yeniden açma, silinen hesabın üyelikleri |
+| Hitap modülü (hitap.rs) | 4 test: siz kalıplarının sen'e çevrilmesi, deniz / yalnız / olayın gibi kelimelere dokunulmaması, kod blokları, token ortasında bölünen kelimeler |
+| Gerçek model ile hitap denemesi | 6 mesaj: 5 sohbet (Turkish-Llama-8B), 1 ders sorusu (Qwen2.5-7B): filtreden sonra hiçbir cevapta siz hitabı kalmadı |
 | Sentetik benchmark | 60–100.000 vektörde ayrı çalıştırıldı ve ilk K eşitlik kontrolü geçti |
 | cargo check --offline ve cargo check --offline --release --features gpu | Başarılı |
 | cargo clippy --offline --release --features gpu --all-targets | Başarılı, uyarı yok |

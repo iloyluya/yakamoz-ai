@@ -34,6 +34,7 @@ Bir ders sorusunun yolu: anlamsal + kelime araması (eşik 0,50) → kısa bir m
 | `depo.rs` | Kendi ikili biçimimizle vektör deposu. `mmap` ile açılır, SHA-256 ile denetlenir, atomik yazılır |
 | `rag.rs` | Arama, kanıt seçimi, istemler, sohbet/bilgi sınıflandırması, kriz algılama, artımlı indeksleme |
 | `llm.rs` | Yerel dil modeliyle token token cevap üretir; iptal edilebilir, Çince/Kiril/Arap token'lar yasaklı |
+| `hitap.rs` | Cevaptaki "siz" hitabını akış sırasında "sen"e çevirir ("yapabilirsiniz" → "yapabilirsin"); kod bloklarına dokunmaz |
 | `servis.rs` | Arka plan servisi: thread'ler, iş kuyruğu, model takası, ders indeksleme, dosya izleme, düzgün kapanma |
 | `dersler.rs` | Ders kataloğu, öğretmen/öğrenci rolleri, ders belgeleri ve indeks durumu |
 | `hesap.rs` | Hesaplar, oturumlar ve sohbet kayıtları |

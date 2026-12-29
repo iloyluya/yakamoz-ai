@@ -173,9 +173,20 @@ impl Llm {
         max_token: usize,
         her_parca: impl FnMut(&str) -> bool,
     ) -> Result<String> {
-        self.uret_ic(
-            backend, sistem, gecmis, kullanici, resimler, max_token, false, her_parca,
-        )
+        // Kullanıcıya giden her cevap "sen" diline çevrilir (talimat tek başına yetmiyordu)
+        let mut filtre = crate::hitap::SenDili::new(her_parca);
+        let ham = self.uret_ic(
+            backend,
+            sistem,
+            gecmis,
+            kullanici,
+            resimler,
+            max_token,
+            false,
+            |p| filtre.parca(p),
+        )?;
+        filtre.bitir();
+        Ok(crate::hitap::metni_cevir(&ham))
     }
 
     #[allow(clippy::too_many_arguments)]
