@@ -1,0 +1,3142 @@
+{
+  "dataset": "docs\\rag_ders_etiketli.json",
+  "synthetic": false,
+  "k": 4,
+  "embedding": "bge-m3-Q8_0.gguf",
+  "summary": [
+    {
+      "method": "vector",
+      "threshold": "none",
+      "n": 28,
+      "precision_at_k": 0.3482142857142857,
+      "recall_at_k": 0.7463768115942029,
+      "mrr": 0.7142857142857143,
+      "retrieval_abstention_correct": 0.8214285714285714
+    },
+    {
+      "method": "vector",
+      "threshold": "0.40",
+      "n": 28,
+      "precision_at_k": 0.3482142857142857,
+      "recall_at_k": 0.7463768115942029,
+      "mrr": 0.7142857142857143,
+      "retrieval_abstention_correct": 0.9285714285714286
+    },
+    {
+      "method": "vector",
+      "threshold": "0.45",
+      "n": 28,
+      "precision_at_k": 0.3482142857142857,
+      "recall_at_k": 0.7463768115942029,
+      "mrr": 0.7142857142857143,
+      "retrieval_abstention_correct": 0.9285714285714286
+    },
+    {
+      "method": "vector",
+      "threshold": "0.50",
+      "n": 28,
+      "precision_at_k": 0.3392857142857143,
+      "recall_at_k": 0.7355072463768116,
+      "mrr": 0.7142857142857143,
+      "retrieval_abstention_correct": 0.9285714285714286
+    },
+    {
+      "method": "vector",
+      "threshold": "0.55",
+      "n": 28,
+      "precision_at_k": 0.3125,
+      "recall_at_k": 0.6557971014492754,
+      "mrr": 0.6785714285714286,
+      "retrieval_abstention_correct": 0.9285714285714286
+    },
+    {
+      "method": "vector",
+      "threshold": "0.60",
+      "n": 28,
+      "precision_at_k": 0.2767857142857143,
+      "recall_at_k": 0.5652173913043478,
+      "mrr": 0.6071428571428571,
+      "retrieval_abstention_correct": 0.8571428571428571
+    },
+    {
+      "method": "hybrid",
+      "threshold": "none",
+      "n": 28,
+      "precision_at_k": 0.3482142857142857,
+      "recall_at_k": 0.7681159420289855,
+      "mrr": 0.75,
+      "retrieval_abstention_correct": 0.8214285714285714
+    },
+    {
+      "method": "hybrid",
+      "threshold": "0.40",
+      "n": 28,
+      "precision_at_k": 0.3482142857142857,
+      "recall_at_k": 0.7681159420289855,
+      "mrr": 0.75,
+      "retrieval_abstention_correct": 0.9285714285714286
+    },
+    {
+      "method": "hybrid",
+      "threshold": "0.45",
+      "n": 28,
+      "precision_at_k": 0.3482142857142857,
+      "recall_at_k": 0.7681159420289855,
+      "mrr": 0.75,
+      "retrieval_abstention_correct": 0.9285714285714286
+    },
+    {
+      "method": "hybrid",
+      "threshold": "0.50",
+      "n": 28,
+      "precision_at_k": 0.33035714285714285,
+      "recall_at_k": 0.7137681159420289,
+      "mrr": 0.7321428571428571,
+      "retrieval_abstention_correct": 0.9285714285714286
+    },
+    {
+      "method": "hybrid",
+      "threshold": "0.55",
+      "n": 28,
+      "precision_at_k": 0.32142857142857145,
+      "recall_at_k": 0.6992753623188406,
+      "mrr": 0.7321428571428571,
+      "retrieval_abstention_correct": 0.9642857142857143
+    },
+    {
+      "method": "hybrid",
+      "threshold": "0.60",
+      "n": 28,
+      "precision_at_k": 0.29464285714285715,
+      "recall_at_k": 0.6195652173913043,
+      "mrr": 0.6607142857142857,
+      "retrieval_abstention_correct": 0.8928571428571429
+    }
+  ],
+  "queries": [
+    {
+      "id": "ebob-euclid",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "eratosthenes",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "harezmi",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ardisik-tamsayi",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-oh",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-omega",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-theta",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 1.0,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ortalama-durum",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "en-kotu-durum",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "lhopital",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "hanoi",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "matris-carpimi",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "secimli-siralama",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "gezgin-satici",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sirt-cantasi",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "master-teoremi",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "quicksort",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.5,
+      "recall_at_k": 0.6666666666666666,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "strassen",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "dfs-yigin",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "bfs-kuyruk",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "topolojik",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ikili-arama",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sahte-para",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-bogaz",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "disi-fotosentez",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "disi-osmanli",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "disi-tcp",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "disi-sql",
+      "method": "vector",
+      "threshold": "none",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "ebob-euclid",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "eratosthenes",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "harezmi",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ardisik-tamsayi",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-oh",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-omega",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-theta",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 1.0,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ortalama-durum",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "en-kotu-durum",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "lhopital",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "hanoi",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "matris-carpimi",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "secimli-siralama",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "gezgin-satici",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sirt-cantasi",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "master-teoremi",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "quicksort",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.5,
+      "recall_at_k": 0.6666666666666666,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "strassen",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "dfs-yigin",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "bfs-kuyruk",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "topolojik",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ikili-arama",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sahte-para",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-bogaz",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-fotosentez",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-osmanli",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-tcp",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "disi-sql",
+      "method": "vector",
+      "threshold": "0.40",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "ebob-euclid",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "eratosthenes",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "harezmi",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ardisik-tamsayi",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-oh",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-omega",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-theta",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 1.0,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ortalama-durum",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "en-kotu-durum",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "lhopital",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "hanoi",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "matris-carpimi",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "secimli-siralama",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "gezgin-satici",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sirt-cantasi",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "master-teoremi",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "quicksort",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.5,
+      "recall_at_k": 0.6666666666666666,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "strassen",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "dfs-yigin",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "bfs-kuyruk",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "topolojik",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ikili-arama",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sahte-para",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-bogaz",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-fotosentez",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-osmanli",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-tcp",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "disi-sql",
+      "method": "vector",
+      "threshold": "0.45",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "ebob-euclid",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "eratosthenes",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "harezmi",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ardisik-tamsayi",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-oh",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-omega",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-theta",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 1.0,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ortalama-durum",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "en-kotu-durum",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "lhopital",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "hanoi",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.5,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "matris-carpimi",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "secimli-siralama",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "gezgin-satici",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sirt-cantasi",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "master-teoremi",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "quicksort",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.5,
+      "recall_at_k": 0.6666666666666666,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "strassen",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "dfs-yigin",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "bfs-kuyruk",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "topolojik",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ikili-arama",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sahte-para",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-bogaz",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-fotosentez",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-osmanli",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-tcp",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "disi-sql",
+      "method": "vector",
+      "threshold": "0.50",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "ebob-euclid",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "eratosthenes",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "harezmi",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ardisik-tamsayi",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-oh",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-omega",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-theta",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 1.0,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ortalama-durum",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "en-kotu-durum",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "lhopital",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "hanoi",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.5,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "matris-carpimi",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "secimli-siralama",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "gezgin-satici",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "sirt-cantasi",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "master-teoremi",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "quicksort",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "strassen",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "dfs-yigin",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "bfs-kuyruk",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "topolojik",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ikili-arama",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sahte-para",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-bogaz",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-fotosentez",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-osmanli",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-tcp",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-sql",
+      "method": "vector",
+      "threshold": "0.55",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ebob-euclid",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "eratosthenes",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "harezmi",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "ardisik-tamsayi",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-oh",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-omega",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-theta",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 1.0,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ortalama-durum",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "en-kotu-durum",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "lhopital",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "hanoi",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.25,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "matris-carpimi",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "secimli-siralama",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "gezgin-satici",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "sirt-cantasi",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "master-teoremi",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "quicksort",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "strassen",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "dfs-yigin",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "bfs-kuyruk",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "topolojik",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ikili-arama",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sahte-para",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-bogaz",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-fotosentez",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-osmanli",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-tcp",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-sql",
+      "method": "vector",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ebob-euclid",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "eratosthenes",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "harezmi",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ardisik-tamsayi",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-oh",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-omega",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 1.0,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-theta",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ortalama-durum",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "en-kotu-durum",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "lhopital",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "hanoi",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "matris-carpimi",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "secimli-siralama",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "gezgin-satici",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sirt-cantasi",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "master-teoremi",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "quicksort",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.5,
+      "recall_at_k": 0.6666666666666666,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "strassen",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "dfs-yigin",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "bfs-kuyruk",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "topolojik",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ikili-arama",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sahte-para",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-bogaz",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "disi-fotosentez",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "disi-osmanli",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "disi-tcp",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "disi-sql",
+      "method": "hybrid",
+      "threshold": "none",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "ebob-euclid",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "eratosthenes",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "harezmi",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ardisik-tamsayi",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-oh",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-omega",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 1.0,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-theta",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ortalama-durum",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "en-kotu-durum",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "lhopital",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "hanoi",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "matris-carpimi",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "secimli-siralama",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "gezgin-satici",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sirt-cantasi",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "master-teoremi",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "quicksort",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.5,
+      "recall_at_k": 0.6666666666666666,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "strassen",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "dfs-yigin",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "bfs-kuyruk",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "topolojik",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ikili-arama",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sahte-para",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-bogaz",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-fotosentez",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-osmanli",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-tcp",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "disi-sql",
+      "method": "hybrid",
+      "threshold": "0.40",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "ebob-euclid",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "eratosthenes",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "harezmi",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ardisik-tamsayi",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-oh",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-omega",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 1.0,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-theta",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ortalama-durum",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "en-kotu-durum",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "lhopital",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "hanoi",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "matris-carpimi",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "secimli-siralama",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "gezgin-satici",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sirt-cantasi",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "master-teoremi",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "quicksort",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.5,
+      "recall_at_k": 0.6666666666666666,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "strassen",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "dfs-yigin",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "bfs-kuyruk",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "topolojik",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ikili-arama",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sahte-para",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-bogaz",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-fotosentez",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-osmanli",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-tcp",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "disi-sql",
+      "method": "hybrid",
+      "threshold": "0.45",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "ebob-euclid",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "eratosthenes",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "harezmi",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ardisik-tamsayi",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-oh",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-omega",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 1.0,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-theta",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ortalama-durum",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "en-kotu-durum",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "lhopital",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "hanoi",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.5,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "matris-carpimi",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "secimli-siralama",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "gezgin-satici",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sirt-cantasi",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "master-teoremi",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "quicksort",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.5,
+      "recall_at_k": 0.6666666666666666,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "strassen",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "dfs-yigin",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "bfs-kuyruk",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "topolojik",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ikili-arama",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sahte-para",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-bogaz",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-fotosentez",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-osmanli",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-tcp",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "disi-sql",
+      "method": "hybrid",
+      "threshold": "0.50",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "ebob-euclid",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "eratosthenes",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "harezmi",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ardisik-tamsayi",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-oh",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-omega",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 1.0,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-theta",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ortalama-durum",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "en-kotu-durum",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "lhopital",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "hanoi",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.5,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "matris-carpimi",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "secimli-siralama",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "gezgin-satici",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sirt-cantasi",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "master-teoremi",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "quicksort",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "strassen",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "dfs-yigin",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "bfs-kuyruk",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "topolojik",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ikili-arama",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sahte-para",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-bogaz",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-fotosentez",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-osmanli",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-tcp",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-sql",
+      "method": "hybrid",
+      "threshold": "0.55",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ebob-euclid",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 0.5,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "eratosthenes",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "harezmi",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "ardisik-tamsayi",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-oh",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-omega",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 1.0,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "big-theta",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 1.0,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ortalama-durum",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.75,
+      "recall_at_k": 0.75,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "en-kotu-durum",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "lhopital",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "hanoi",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.25,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "matris-carpimi",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "secimli-siralama",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "gezgin-satici",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sirt-cantasi",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "master-teoremi",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "quicksort",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": false
+    },
+    {
+      "id": "strassen",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "dfs-yigin",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.5,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "bfs-kuyruk",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "topolojik",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "ikili-arama",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "sahte-para",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.25,
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 1.0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-bogaz",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-fotosentez",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-osmanli",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-tcp",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    },
+    {
+      "id": "disi-sql",
+      "method": "hybrid",
+      "threshold": "0.60",
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "mrr": 0,
+      "retrieval_abstention_correct": true
+    }
+  ]
+}

@@ -2,6 +2,36 @@
 
 Ortam Windows 11, Intel Core i7-13700H, RTX 3050 Laptop GPU (6.144 MiB), Rust 1.100.1 release. Ölçümler sentetik ve küçük servis yükü içindir. Tüm işlemci yükü izole edilmedi.
 
+## Gerçek modellerle çıkarım (scripts/olcum.mjs)
+
+Servis geçici dizinde, 3 kısa notla başlatılır. Her senaryo geçmişi biriken bir konuşmadır ve 2 kez tekrarlanır; değerler medyandır. Model yükleme, senaryodaki toplam model yükleme süresidir (servis log'undan). VRAM, nvidia-smi ile 200 ms'de bir örneklenen tepe değerdir. Ders: Qwen2.5-7B Q4_K_M, sohbet: Turkish-Llama-8B Q4_K_M, gömme: bge-m3 Q8_0.
+
+| Senaryo | Önce: ilk parça / toplam (ms) | Sonra: ilk parça / toplam (ms) | Model yükleme önce → sonra (ms) |
+|---|---:|---:|---:|
+| ders_ardisik (3 ders sorusu) | 1.078 / 2.846 | 980 / 3.672 | 3.700 → 3.700 |
+| sohbet_ardisik (3 sohbet mesajı) | 3.290 / 5.673 | 996 / 3.216 | 3.800 → 3.900 |
+| gecisli (ders ↔ sohbet) | 3.938 / 6.598 | 3.539 / 6.561 | 15.000 → 14.800 |
+
+Tepe VRAM 5.989 MB → 5.717 MB. "Sonra": kalıcı bağlam ve ortak önek önbelleği, q8_0 KV, flash attention, gömmeyle sınıflandırma. Sohbette ilk parça 3,3 kat hızlandı: sınıflandırma için model çağrısı çoğu mesajda kalktı, önceki tur KV önbelleğinden geliyor. Ders senaryosunda toplam süre cevap uzunluğuna bağlıdır (istekler arası üretilen token sayısı değişiyor); ilk parça yakın. Kararlı durumda ders sorusu ilk parçası ~840 ms ölçüldü. Geçişli senaryoyu model takası belirliyor (iki 4-5 GB model 6 GB'a birlikte sığmıyor).
+
+f16 ve q8_0 KV aynı üretim hızını verdi (~33 token/sn); q8_0 tutuldu.
+
+### Tek model (A/B)
+
+`--sohbet-model ../models/qwen2.5-7b-instruct-q4_k_m.gguf` ile iki rol aynı dosyayı kullanır; model bir kez yüklenir.
+
+| Senaryo | İlk parça / toplam (ms) | Model yükleme (ms) |
+|---|---:|---:|
+| ders_ardisik | 991 / 2.796 | 0 |
+| sohbet_ardisik | 876 / 2.186 | 0 |
+| gecisli | 1.150 / 3.320 | 0 |
+
+Tepe VRAM 5.223 MB. Hız açıkça daha iyi, ama Qwen'in Türkçe sohbet kalitesi belirgin şekilde düşük: cümleler "Sen ..." ile garip başlıyor, küçük harfle başlayan cevaplar var, "motor"u tekrar tekrar "araba" sanıyor, "tamam teşekkürler"e ders anlatıyor. Varsayılan iki model olarak kaldı; tek model, hız öncelikliyse ya da zayıf donanımda (`--profil hafif`, 3B) kullanılır.
+
+## İndeksleme
+
+Gerçek ders notları (2 MD + 6 PDF, 189 sayfa), sıfırdan, parçalama v2: 73 parça, 4,0 sn (PDF metin çıkarımı dahil). Toplu gömme 40 metinde tekli gömmeden 2,2 kat hızlı (2,47 → 1,10 sn).
+
 ## Mmap vektör araması
 
 1.024 boyutlu deterministik sentetik vektörler, K=4. Aynı skor dizisi üzerinde tam sıralama ve kısmi seçim denendi. Her boyutta iki ısınma ve on ölçüm, iki sıra dönüşümlü çalıştırıldı. P50 için nearest-rank kullanıldı. İlk K eşitliği, eşit skorların özgün indeks sırasıyla çözülmesi dahil test edildi.

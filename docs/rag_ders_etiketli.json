@@ -1,0 +1,385 @@
+{
+  "sentetik": false,
+  "aciklama": "YAZ 315 (Algoritma Analizi) ders PDF'leri üzerinde elle etiketlenmiş sorular. Sayfa numaraları PDF sayfa sırasıdır; ders_02 ve ders_03'te tekrarlanan slaytlar iki dosyada da etiketlidir. 'disi-' önekli sorular korpus dışıdır (ilgili sayfa yok).",
+  "sorular": [
+    {
+      "id": "ebob-euclid",
+      "soru": "Euclid algoritması EBOB'u nasıl bulur?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders01.pdf",
+          "sayfa": 7
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders01.pdf",
+          "sayfa": 8
+        }
+      ]
+    },
+    {
+      "id": "eratosthenes",
+      "soru": "Eratosthenes'in eleme algoritması ne işe yarar?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders01.pdf",
+          "sayfa": 13
+        }
+      ]
+    },
+    {
+      "id": "harezmi",
+      "soru": "El Harezmi kimdir, algoritmayla ilişkisi ne?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders01.pdf",
+          "sayfa": 5
+        }
+      ]
+    },
+    {
+      "id": "ardisik-tamsayi",
+      "soru": "Ardışık tamsayı kontrol algoritması değerlerden biri 0 ise neden çalışmaz?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders01.pdf",
+          "sayfa": 10
+        }
+      ]
+    },
+    {
+      "id": "big-oh",
+      "soru": "Big Oh notasyonu neyi ifade eder?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_02.pdf",
+          "sayfa": 21
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_02.pdf",
+          "sayfa": 23
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_03.pdf",
+          "sayfa": 14
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_03.pdf",
+          "sayfa": 16
+        }
+      ]
+    },
+    {
+      "id": "big-omega",
+      "soru": "Big Omega notasyonunun tanımı nedir?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_02.pdf",
+          "sayfa": 24
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_02.pdf",
+          "sayfa": 26
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_03.pdf",
+          "sayfa": 17
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_03.pdf",
+          "sayfa": 19
+        }
+      ]
+    },
+    {
+      "id": "big-theta",
+      "soru": "Big Theta notasyonu hangi fonksiyonları kapsar?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_02.pdf",
+          "sayfa": 27
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_02.pdf",
+          "sayfa": 29
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_03.pdf",
+          "sayfa": 20
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_03.pdf",
+          "sayfa": 22
+        }
+      ]
+    },
+    {
+      "id": "ortalama-durum",
+      "soru": "Sıralı aramada ortalama durumda kaç karşılaştırma yapılır?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_02.pdf",
+          "sayfa": 17
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_02.pdf",
+          "sayfa": 18
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_03.pdf",
+          "sayfa": 7
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_03.pdf",
+          "sayfa": 8
+        }
+      ]
+    },
+    {
+      "id": "en-kotu-durum",
+      "soru": "Sıralı arama için en kötü durum nedir?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_02.pdf",
+          "sayfa": 14
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_03.pdf",
+          "sayfa": 4
+        }
+      ]
+    },
+    {
+      "id": "lhopital",
+      "soru": "Büyüme derecesi karşılaştırmasında L'Hôpital kuralı nasıl kullanılır?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_02.pdf",
+          "sayfa": 33
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_03.pdf",
+          "sayfa": 28
+        }
+      ]
+    },
+    {
+      "id": "hanoi",
+      "soru": "Hanoi kuleleri bulmacasında n disk için kaç hamle gerekir?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_04.pdf",
+          "sayfa": 16
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_04.pdf",
+          "sayfa": 17
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_04.pdf",
+          "sayfa": 18
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_04.pdf",
+          "sayfa": 19
+        }
+      ]
+    },
+    {
+      "id": "matris-carpimi",
+      "soru": "n*n matris çarpımında temel işlem kaç kez gerçekleşir?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_04.pdf",
+          "sayfa": 8
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_04.pdf",
+          "sayfa": 9
+        }
+      ]
+    },
+    {
+      "id": "secimli-siralama",
+      "soru": "Seçimli sıralama (selection sort) nasıl çalışır?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_04.pdf",
+          "sayfa": 23
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_04.pdf",
+          "sayfa": 24
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_04.pdf",
+          "sayfa": 25
+        }
+      ]
+    },
+    {
+      "id": "gezgin-satici",
+      "soru": "Gezgin satıcı problemi nedir?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_04.pdf",
+          "sayfa": 34
+        }
+      ]
+    },
+    {
+      "id": "sirt-cantasi",
+      "soru": "Sırt çantası problemi neyi optimize eder?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_04.pdf",
+          "sayfa": 35
+        }
+      ]
+    },
+    {
+      "id": "master-teoremi",
+      "soru": "Master teoremi hangi özyineleme ilişkileri için kullanılır?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_05.pdf",
+          "sayfa": 3
+        }
+      ]
+    },
+    {
+      "id": "quicksort",
+      "soru": "QuickSort'un merge sort'tan farkı nedir?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_05.pdf",
+          "sayfa": 8
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_05.pdf",
+          "sayfa": 10
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_05.pdf",
+          "sayfa": 13
+        }
+      ]
+    },
+    {
+      "id": "strassen",
+      "soru": "Strassen'in matris çarpım algoritmasının avantajı nedir?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_05.pdf",
+          "sayfa": 17
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_05.pdf",
+          "sayfa": 18
+        }
+      ]
+    },
+    {
+      "id": "dfs-yigin",
+      "soru": "DFS işlemlerini takip etmek için hangi veri yapısı kullanılır?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_06.pdf",
+          "sayfa": 9
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_06.pdf",
+          "sayfa": 10
+        }
+      ]
+    },
+    {
+      "id": "bfs-kuyruk",
+      "soru": "BFS hangi veri yapısıyla takip edilir?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_06.pdf",
+          "sayfa": 14
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_06.pdf",
+          "sayfa": 15
+        }
+      ]
+    },
+    {
+      "id": "topolojik",
+      "soru": "Topolojik sıralama nedir, hangi graf türünde yapılır?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_06.pdf",
+          "sayfa": 21
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_06.pdf",
+          "sayfa": 22
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_06.pdf",
+          "sayfa": 23
+        }
+      ]
+    },
+    {
+      "id": "ikili-arama",
+      "soru": "İkili arama en kötü durumda kaç karşılaştırma yapar?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_06.pdf",
+          "sayfa": 26
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_06.pdf",
+          "sayfa": 28
+        }
+      ]
+    },
+    {
+      "id": "sahte-para",
+      "soru": "Sahte bozuk para problemi nasıl çözülür?",
+      "ilgili": [
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_06.pdf",
+          "sayfa": 29
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_06.pdf",
+          "sayfa": 30
+        },
+        {
+          "kaynak": "YAZ 315-YBS 319_ders_06.pdf",
+          "sayfa": 31
+        }
+      ]
+    },
+    {
+      "id": "disi-bogaz",
+      "soru": "İstanbul Boğazı hangi jeolojik süreçle oluştu?",
+      "ilgili": []
+    },
+    {
+      "id": "disi-fotosentez",
+      "soru": "Fotosentezde klorofilin görevi nedir?",
+      "ilgili": []
+    },
+    {
+      "id": "disi-osmanli",
+      "soru": "Osmanlı Devleti hangi yıl kuruldu?",
+      "ilgili": []
+    },
+    {
+      "id": "disi-tcp",
+      "soru": "TCP üçlü el sıkışması nasıl çalışır?",
+      "ilgili": []
+    },
+    {
+      "id": "disi-sql",
+      "soru": "SQL'de JOIN türleri nelerdir?",
+      "ilgili": []
+    }
+  ]
+}

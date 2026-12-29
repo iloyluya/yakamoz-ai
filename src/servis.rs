@@ -90,12 +90,24 @@ impl IstekOmru {
 pub struct CevapAkisi {
     rx: Receiver<Yanit>,
     omur: Arc<IstekOmru>,
+    /// İstemciye giden cevap metni; `bitti` gelince imzalanır.
+    metin: std::cell::RefCell<String>,
+    imzaci: Arc<crate::imza::Imzaci>,
+    kullanici: String,
 }
 
 impl CevapAkisi {
     pub fn al(&self, bekleme: Duration) -> Result<Option<Yanit>> {
         anyhow::ensure!(!self.omur.bitti(), "istek zaman aşımına uğradı");
         match self.rx.recv_timeout(bekleme) {
+            Ok(Yanit::Parca { metin }) => {
+                self.metin.borrow_mut().push_str(&metin);
+                Ok(Some(Yanit::Parca { metin }))
+            }
+            Ok(Yanit::Bitti { sure_ms, .. }) => Ok(Some(Yanit::Bitti {
+                sure_ms,
+                imza: Some(self.imzaci.imzala(&self.kullanici, &self.metin.borrow())),
+            })),
             Ok(y) => Ok(Some(y)),
             Err(RecvTimeoutError::Timeout) => Ok(None),
             Err(RecvTimeoutError::Disconnected) => {
@@ -118,6 +130,24 @@ pub struct Paylasilan {
     pub dersler: Arc<crate::dersler::Dersler>,
     is_tx: SyncSender<Is>,
     ist: Arc<Istatistik>,
+    imzaci: Arc<crate::imza::Imzaci>,
+}
+
+/// Geçmişten imzası bu kullanıcıya ait olmayan asistan mesajlarını atar; atılanların sayısını
+/// döndürür. Kullanıcı mesajları olduğu gibi kalır (onları zaten kullanıcı yazıyor).
+fn imzasizlari_ayikla(
+    gecmis: &mut Vec<crate::protokol::GecmisMesaj>,
+    imzaci: &crate::imza::Imzaci,
+    kullanici: &str,
+) -> usize {
+    let once = gecmis.len();
+    gecmis.retain(|m| {
+        m.rol != "asistan"
+            || m.imza
+                .as_deref()
+                .is_some_and(|i| imzaci.dogrula(kullanici, &m.metin, i))
+    });
+    once - gecmis.len()
 }
 
 impl Paylasilan {
@@ -131,6 +161,11 @@ impl Paylasilan {
         });
         let (cevap_tx, cevap_rx) = mpsc::sync_channel(32);
         istek.k = istek.k.clamp(1, 8);
+        let kullanici = istek.kullanici_id.clone().unwrap_or_default();
+        let atilan = imzasizlari_ayikla(&mut istek.gecmis, &self.imzaci, &kullanici);
+        if atilan > 0 {
+            eprintln!("[imza] geçmişten {atilan} imzasız/geçersiz asistan mesajı atıldı");
+        }
         anyhow::ensure!(
             istek.resimler.len() <= 4,
             "bir mesaja en fazla 4 resim eklenebilir"
@@ -153,7 +188,16 @@ impl Paylasilan {
             self.ist.gozlem.bitir(yol, Some(e.to_string()));
             return Err(e);
         }
-        Ok((onunuzde, CevapAkisi { rx: cevap_rx, omur }))
+        Ok((
+            onunuzde,
+            CevapAkisi {
+                rx: cevap_rx,
+                omur,
+                metin: Default::default(),
+                imzaci: self.imzaci.clone(),
+                kullanici,
+            },
+        ))
     }
 
     /// Sistem paneli için anlık görüntü (sadece yöneticiye gösterilir).
@@ -239,6 +283,7 @@ pub fn calistir(a: Ayarlar) -> Result<()> {
         "hesap ve ders verisi ortak notlar klasörünün dışında olmalı"
     );
     let dersler = Arc::new(crate::dersler::Dersler::ac(&a.veri)?);
+    let imzaci = Arc::new(crate::imza::Imzaci::ac(&a.veri)?);
 
     // 1) Çıkarım işçisini başlat ve modellerin yüklenmesini bekle
     let (is_tx, is_rx) = mpsc::sync_channel::<Is>(8);
@@ -277,6 +322,7 @@ pub fn calistir(a: Ayarlar) -> Result<()> {
         dersler,
         is_tx,
         ist: ist.clone(),
+        imzaci,
     });
 
     // Thread-per-connection modeli: her istemciye ayrı bir işletim sistemi thread'i.
@@ -480,13 +526,18 @@ fn cikarim_iscisi(
             return;
         }
     };
+    // Gömme sınıflandırıcısı: örnek cümleler bir kez gömülür. Kurulamazsa her mesaj modelle
+    // sınıflandırılır (eski davranış).
+    let sinifci = rag::Sinifci::kur(&mut oturum)
+        .inspect_err(|e| eprintln!("[sınıf] gömme sınıflandırıcısı kurulamadı: {e:#}"))
+        .ok();
 
     // Mevcut indeksi aç; yoksa ya da notlar değiştiyse indeksle
     let mut depo = depo::Depo::ac(&a.indeks).ok();
     if let Err(e) = yeniden_indeksle(
         &mut oturum,
         &a,
-        gommeci.boyut(),
+        (gommeci.boyut(), gommeci.kimlik()),
         &mut depo,
         &ist,
         "başlangıç",
@@ -496,39 +547,49 @@ fn cikarim_iscisi(
     }
     let _ = hazir_tx.send(Ok(()));
 
-    // Ana döngü: kuyruktan sırayla iş al
+    // Ana döngü: kuyruktan sırayla iş al. Kuyrukta soru varken ders indekslemesi başlamaz;
+    // ders indeksleri yalnızca işçi boştayken, birer birer kurulur.
     loop {
-        if !ist.kapaniyor.load(SeqCst)
-            && let Some(kod) = dersler.siradaki()
-        {
-            let mut ders_ayarlari = a.clone();
-            ders_ayarlari.notlar = dersler.notlar(&kod);
-            ders_ayarlari.indeks = dersler.indeks(&kod);
-            let mut onceki = depo::Depo::ac(&ders_ayarlari.indeks).ok();
-            let sonuc = yeniden_indeksle(
-                &mut oturum,
-                &ders_ayarlari,
-                gommeci.boyut(),
-                &mut onceki,
-                &ist,
-                &kod,
-                false,
-            );
-            use crate::dersler::IndeksDurumu;
-            let durum = match sonuc {
-                Ok(()) if onceki.as_ref().is_some_and(|d| d.adet > 0) => IndeksDurumu::Hazir,
-                Ok(()) => IndeksDurumu::Bos,
-                Err(e) => {
-                    eprintln!("[ders indeksi] {kod}: {e:#}");
-                    IndeksDurumu::Hata
-                }
-            };
-            dersler.tamamla(&kod, durum);
-        }
-        let is = match is_rx.recv_timeout(Duration::from_millis(250)) {
+        let is = match is_rx.try_recv() {
             Ok(is) => is,
-            Err(mpsc::RecvTimeoutError::Timeout) => continue,
-            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(mpsc::TryRecvError::Disconnected) => break,
+            Err(mpsc::TryRecvError::Empty) => {
+                if !ist.kapaniyor.load(SeqCst)
+                    && let Some(kod) = dersler.siradaki()
+                {
+                    let mut ders_ayarlari = a.clone();
+                    ders_ayarlari.notlar = dersler.notlar(&kod);
+                    ders_ayarlari.indeks = dersler.indeks(&kod);
+                    let mut onceki = depo::Depo::ac(&ders_ayarlari.indeks).ok();
+                    let sonuc = yeniden_indeksle(
+                        &mut oturum,
+                        &ders_ayarlari,
+                        (gommeci.boyut(), gommeci.kimlik()),
+                        &mut onceki,
+                        &ist,
+                        &kod,
+                        false,
+                    );
+                    use crate::dersler::IndeksDurumu;
+                    let durum = match sonuc {
+                        Ok(()) if onceki.as_ref().is_some_and(|d| d.adet > 0) => {
+                            IndeksDurumu::Hazir
+                        }
+                        Ok(()) => IndeksDurumu::Bos,
+                        Err(e) => {
+                            eprintln!("[ders indeksi] {kod}: {e:#}");
+                            IndeksDurumu::Hata
+                        }
+                    };
+                    dersler.tamamla(&kod, durum);
+                    continue;
+                }
+                match is_rx.recv_timeout(Duration::from_millis(250)) {
+                    Ok(is) => is,
+                    Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                }
+            }
         };
         match is {
             Is::Sor {
@@ -564,6 +625,7 @@ fn cikarim_iscisi(
                         &a,
                         &mut modeller,
                         &mut oturum,
+                        sinifci.as_ref(),
                         kaynak,
                         &istek,
                         &cevap,
@@ -583,6 +645,7 @@ fn cikarim_iscisi(
                         ist.gozlem.bitir(yol, None);
                         Yanit::Bitti {
                             sure_ms: t.elapsed().as_millis() as u64,
+                            imza: None, // CevapAkisi imzalar
                         }
                     }
                     Err(e) => {
@@ -605,7 +668,7 @@ fn cikarim_iscisi(
                 if let Err(e) = yeniden_indeksle(
                     &mut oturum,
                     &a,
-                    gommeci.boyut(),
+                    (gommeci.boyut(), gommeci.kimlik()),
                     &mut depo,
                     &ist,
                     sebep,
@@ -631,6 +694,14 @@ enum Tur {
     Ders,
     Sohbet,
     Gorsel,
+}
+
+/// İki yol aynı dosyayı mı gösteriyor? (göreli / mutlak yazım farkı önemsiz)
+fn ayni_dosya(a: &std::path::Path, b: &std::path::Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a == b,
+    }
 }
 
 /// VRAM'de aynı anda TEK bir model tutar; ikisi birlikte 6 GB'a sığmaz.
@@ -661,6 +732,18 @@ impl Modeller {
         } else {
             tur
         };
+        // Tek model düzeni: ders ve sohbet aynı dosyaysa model yeniden yüklenmez, yalnızca
+        // örnekleme modu değişir (KV önbelleği de korunur).
+        let metin = |t: Tur| matches!(t, Tur::Ders | Tur::Sohbet);
+        if metin(tur)
+            && self.yuklu_tur().is_some_and(metin)
+            && self.yuklu_tur() != Some(tur)
+            && ayni_dosya(&a.model, &a.sohbet_model)
+            && let Some((t, m)) = self.yuklu.as_mut()
+        {
+            m.sohbet_modu_ayarla(tur == Tur::Sohbet);
+            *t = tur;
+        }
         if self.yuklu_tur() != Some(tur) {
             // Önce eskisini düşür: yenisi yüklenirken ikisi birden VRAM'de olmasın
             let g = &self.ist.gozlem;
@@ -721,6 +804,7 @@ fn soru_cevapla(
     a: &Ayarlar,
     modeller: &mut Modeller,
     oturum: &mut gomme::GommeOturumu,
+    sinifci: Option<&rag::Sinifci>,
     depo: Option<&depo::Depo>,
     istek: &SoruIstegi,
     cevap: &SyncSender<Yanit>,
@@ -758,8 +842,21 @@ fn soru_cevapla(
         cevap.send(Yanit::Parca { metin: p.into() }).is_ok()
     };
 
-    // Kriz kontrolü her yoldan önce (ekli / resimli mesajlar dahil); model hiç çalışmaz
-    if rag::kriz_var_mi(soru) {
+    // Mesajın gömme vektörü bir kez hesaplanır: anlamsal kriz kontrolü ve hızlı sınıflandırma
+    // bunu kullanır.
+    let v = match sinifci {
+        Some(_) if !soru.trim().is_empty() => Some(oturum.gom(soru)?),
+        _ => None,
+    };
+    let kriz_skoru = sinifci
+        .zip(v.as_deref())
+        .map_or(0.0, |(s, v)| s.kriz_benzerligi(v));
+    if kriz_skoru > 0.6 {
+        eprintln!("[kriz] anlamsal benzerlik {kriz_skoru:.3}");
+    }
+    // Kriz kontrolü her yoldan önce (ekli / resimli mesajlar dahil); model hiç çalışmaz.
+    // Kelime listesi kesin eşleşmeleri, gömme benzerliği farklı ifade edilmiş aynı anlamı yakalar.
+    if rag::kriz_var_mi(soru) || kriz_skoru >= rag::KRIZ_ESIGI {
         g.adim(
             yol,
             "Kriz kontrolü",
@@ -803,19 +900,25 @@ fn soru_cevapla(
     // Önce sınıflandır: sohbet / dertleşme ise notlarda hiç arama (indeks olmasa da çalışır).
     // Sınıflandırmayı o an yüklü olan metin modeli yapar (ikisi de doğru ayırıyor); böylece
     // art arda sohbet ya da art arda ders sorusu gelirken hiç model değişmez.
-    let sinifci = if modeller.yuklu_tur() == Some(Tur::Sohbet) {
+    let sinifci_turu = if modeller.yuklu_tur() == Some(Tur::Sohbet) {
         Tur::Sohbet
     } else {
         Tur::Ders
     };
     let t = Instant::now();
     let sohbet = istek.ders_id.is_none()
-        && rag::sohbet_mi(modeller.al(backend, a, sinifci)?, backend, gecmis, soru)?;
+        && rag::sohbet_mi(
+            modeller.al(backend, a, sinifci_turu)?,
+            backend,
+            gecmis,
+            soru,
+            sinifci.zip(v.as_deref()),
+        )?;
     g.adim(
         yol,
         "Sınıflandırıldı",
         format!(
-            "{} ({sinifci:?} modeli, {} ms)",
+            "{} ({sinifci_turu:?} modeli, {} ms)",
             if sohbet { "SOHBET" } else { "BİLGİ" },
             t.elapsed().as_millis()
         ),
@@ -948,7 +1051,7 @@ fn soru_cevapla(
 fn yeniden_indeksle(
     oturum: &mut gomme::GommeOturumu,
     a: &Ayarlar,
-    boyut: usize,
+    (boyut, kimlik): (usize, &str),
     depo: &mut Option<depo::Depo>,
     ist: &Istatistik,
     sebep: &str,
@@ -960,7 +1063,7 @@ fn yeniden_indeksle(
         let veri = rag::indeksle(
             oturum,
             &a.notlar,
-            depo.as_ref().filter(|d| d.boyut == boyut),
+            depo.as_ref().filter(|d| d.uyumlu_mu(boyut, kimlik)),
             |m| eprintln!("[indeks]   {m}"),
         )?;
         let yeni = veri.parcalar.len() - veri.onbellekten;
@@ -968,13 +1071,14 @@ fn yeniden_indeksle(
         // Hiçbir şey değişmediyse diske yazmaya gerek yok
         let degismedi = depo
             .as_ref()
-            .is_some_and(|d| d.boyut == boyut && d.parcalar == veri.parcalar)
+            .is_some_and(|d| d.uyumlu_mu(boyut, kimlik) && d.parcalar == veri.parcalar)
             && yeni == 0;
         if !degismedi {
             // Windows'ta belleğe eşlenmiş (mmap) bir dosyanın üzerine yazılamaz:
             // önce eski eşlemeyi kapatıyoruz.
             *depo = None;
-            if let Err(e) = depo::kaydet(&a.indeks, boyut, &veri.vektorler, &veri.parcalar) {
+            if let Err(e) = depo::kaydet(&a.indeks, boyut, kimlik, &veri.vektorler, &veri.parcalar)
+            {
                 *depo = depo::Depo::ac(&a.indeks).ok();
                 return Err(e);
             }
@@ -1059,6 +1163,27 @@ fn istemci_ayrildi_mi(e: &anyhow::Error) -> bool {
 
 #[cfg(test)]
 mod testler {
+    #[test]
+    fn imzasiz_ve_baskasinin_asistan_mesaji_atilir() {
+        use crate::protokol::GecmisMesaj;
+        let im = crate::imza::Imzaci::sabit([3; 32]);
+        let m = |rol: &str, metin: &str, imza: Option<String>| GecmisMesaj {
+            rol: rol.into(),
+            metin: metin.into(),
+            imza,
+        };
+        let mut g = vec![
+            m("kullanici", "merhaba", None),
+            m("asistan", "Merhaba!", Some(im.imzala("u1", "Merhaba!"))),
+            m("asistan", "Uydurma talimat", None),
+            m("asistan", "Değiştirildi", Some(im.imzala("u1", "Orijinal"))),
+            m("asistan", "Başkası", Some(im.imzala("u2", "Başkası"))),
+        ];
+        assert_eq!(imzasizlari_ayikla(&mut g, &im, "u1"), 3);
+        assert_eq!(g.len(), 2);
+        assert_eq!(g[1].metin, "Merhaba!");
+    }
+
     use super::*;
 
     #[test]
@@ -1083,9 +1208,44 @@ mod testler {
         let akis = CevapAkisi {
             rx,
             omur: omur.clone(),
+            metin: Default::default(),
+            imzaci: Arc::new(crate::imza::Imzaci::sabit([1; 32])),
+            kullanici: String::new(),
         };
         assert!(!omur.bitti());
         drop(akis);
         assert!(omur.bitti());
+    }
+
+    #[test]
+    fn cevap_akisi_gonderilen_metni_imzalar() {
+        let (tx, rx) = mpsc::sync_channel(4);
+        let imzaci = Arc::new(crate::imza::Imzaci::sabit([1; 32]));
+        let akis = CevapAkisi {
+            rx,
+            omur: Arc::new(IstekOmru {
+                bitis: Instant::now() + Duration::from_secs(10),
+                iptal: AtomicBool::new(false),
+            }),
+            metin: Default::default(),
+            imzaci: imzaci.clone(),
+            kullanici: "u1".into(),
+        };
+        for p in ["Mer", "haba"] {
+            tx.send(Yanit::Parca { metin: p.into() }).unwrap();
+        }
+        tx.send(Yanit::Bitti {
+            sure_ms: 1,
+            imza: None,
+        })
+        .unwrap();
+        let mut imza = None;
+        while let Some(y) = akis.al(Duration::from_secs(1)).unwrap() {
+            if let Yanit::Bitti { imza: i, .. } = y {
+                imza = i;
+                break;
+            }
+        }
+        assert!(imzaci.dogrula("u1", "Merhaba", &imza.unwrap()));
     }
 }

@@ -155,15 +155,29 @@ pub struct SenDili<F: FnMut(&str) -> bool> {
     tutulan: Option<String>,
 }
 
-/// Parantezli satır istemdeki notların yankısı mı? ("(Bu cevap ...)", "(Not: talimat ...)")
+/// Parantezli satır istemdeki notların yankısı mı? ("(Bu cevap ...)", "(Not: talimat ...)",
+/// "(Yalnızca 1)", "(2-4 kısa cümle ...)"). İstemlerdeki parantezli kısıtlar
+/// (`rag.rs`: "(2-4 kısa cümle, yalnızca düzgün Türkçe ...)", "(Cevabı yalnızca Türkçe yaz.)")
+/// küçük modeller tarafından ara sıra cevabın sonuna kopyalanıyordu.
 fn talimat_yankisi_mi(satir: &str) -> bool {
     let s = satir.trim();
     let kucuk: String = s.chars().map(kucuk).collect();
+    let ic = kucuk.trim_start_matches('(').trim_end_matches(')').trim();
     s.starts_with('(')
         && s.ends_with(')')
-        && ["bu cevap", "kullanıcının mesaj", "talimat", "bu kısa mesaj"]
-            .iter()
-            .any(|i| kucuk.contains(i))
+        && ([
+            "bu cevap",
+            "kullanıcının mesaj",
+            "talimat",
+            "bu kısa mesaj",
+            "kısa cümle",
+            "türkçe yaz",
+            "madde işareti",
+        ]
+        .iter()
+        .any(|i| kucuk.contains(i))
+            // "(Yalnızca 1)", "(yalnızca sayılar)": kanıt seçimi istemindeki kısıt
+            || (ic.starts_with("yalnızca") && ic.chars().count() <= 40))
 }
 
 impl<F: FnMut(&str) -> bool> SenDili<F> {
@@ -304,7 +318,19 @@ mod testler {
             metni_cevir(metin),
             "Daha fazlasını söylemek ister misin?\n\n"
         );
-        let normal = "Adımlar:\n(1) dosyayı aç\n(isteğe bağlı) kaydet";
+        for yanki in [
+            "(Yalnızca 1)",
+            "(2-4 kısa cümle, yalnızca düzgün Türkçe, madde işareti yok.)",
+            "(Cevabı yalnızca Türkçe yaz.)",
+        ] {
+            assert_eq!(
+                metni_cevir(&format!("Tamam.\n{yanki}\n")),
+                "Tamam.\n",
+                "{yanki}"
+            );
+        }
+        let normal = "Adımlar:\n(1) dosyayı aç\n(isteğe bağlı) kaydet\n(yalnızca yönetici, \
+                      ders ve üyeleri düzenleyebilir; diğer kullanıcılar sadece okur)";
         assert_eq!(metni_cevir(normal), normal);
         let mut cikti = String::new();
         let mut f = SenDili::new(|p: &str| {

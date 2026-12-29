@@ -101,11 +101,15 @@ pub fn base64_coz(metin: &str) -> anyhow::Result<Vec<u8>> {
 }
 
 /// Sohbet geçmişindeki tek bir mesaj.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct GecmisMesaj {
     /// "kullanici" veya "asistan"
     pub rol: String,
     pub metin: String,
+    /// Asistan mesajlarında servisin verdiği imza (`bitti.imza`). İmzasız ya da imzası
+    /// tutmayan asistan mesajları modele verilmez (bkz. `imza` modülü).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imza: Option<String>,
 }
 
 fn varsayilan_k() -> usize {
@@ -136,8 +140,13 @@ pub enum Yanit {
     Parca { metin: String },
     /// Cevapta kullanılan kaynaklar
     Kaynaklar { liste: Vec<KaynakBilgi> },
-    /// Cevap tamamlandı
-    Bitti { sure_ms: u64 },
+    /// Cevap tamamlandı. `imza`: gönderilen cevap metninin imzası; istemci bunu geçmişte
+    /// mesajla birlikte geri gönderir.
+    Bitti {
+        sure_ms: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        imza: Option<String>,
+    },
     /// Servis durumu
     Durum {
         calisma_suresi_sn: u64,

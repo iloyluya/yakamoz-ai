@@ -16,9 +16,11 @@ mod gomme;
 mod hesap;
 mod hitap;
 mod http;
+mod imza;
 mod istemci;
 mod llm;
 mod panel;
+mod profil;
 mod protokol;
 mod rag;
 mod servis;
@@ -35,13 +37,21 @@ use clap::{Parser, Subcommand};
     about = "Yakamoz AI: internetsiz yapay zeka asistanı"
 )]
 struct Cli {
-    /// Ders modeli: notlara dayalı cevaplar ve belge ekleri (GGUF)
-    #[arg(long, default_value = "../models/qwen2.5-7b-instruct-q4_k_m.gguf")]
-    model: PathBuf,
+    /// Donanım profili: `otomatik` (GPU belleğine bakar), `guclu` (7B + 8B, ≥6 GB GPU),
+    /// `hafif` (tek 3B model; zayıf GPU ya da sadece CPU). --model / --sohbet-model verilirse
+    /// profil onları değiştirmez.
+    #[arg(long, value_enum, default_value_t = profil::Profil::Otomatik)]
+    profil: profil::Profil,
 
-    /// Türkçe sohbet modeli: gündelik konuşma ve dertleşme (dosya yoksa ders modeli kullanılır)
-    #[arg(long, default_value = "../models/turkish-llama-8b-dpo-Q4_K_M.gguf")]
-    sohbet_model: PathBuf,
+    /// Ders modeli: notlara dayalı cevaplar ve belge ekleri (GGUF).
+    /// Varsayılan profile göre: guclu -> qwen2.5-7b, hafif -> qwen2.5-3b
+    #[arg(long)]
+    model: Option<PathBuf>,
+
+    /// Türkçe sohbet modeli: gündelik konuşma ve dertleşme (dosya yoksa ders modeli kullanılır).
+    /// Varsayılan profile göre: guclu -> turkish-llama-8b, hafif -> ders modeliyle aynı
+    #[arg(long)]
+    sohbet_model: Option<PathBuf>,
 
     /// Gömme (embedding) modeli (GGUF)
     #[arg(long, default_value = "../models/bge-m3-Q8_0.gguf")]
@@ -116,12 +126,18 @@ enum Komut {
 }
 
 fn main() -> Result<()> {
-    let cli = Cli::parse();
+    let mut cli = Cli::parse();
+    let secim = profil::sec(cli.profil, cli.gpu);
+    if cli.model.is_none() || cli.sohbet_model.is_none() {
+        eprintln!("[profil] {}", secim.aciklama);
+    }
+    let model = cli.model.take().unwrap_or(secim.model);
+    let sohbet_model = cli.sohbet_model.take().unwrap_or(secim.sohbet_model);
 
     match cli.komut {
         Komut::Servis => servis::calistir(servis::Ayarlar {
-            model: cli.model,
-            sohbet_model: cli.sohbet_model,
+            model,
+            sohbet_model,
             gomme_model: cli.gomme_model,
             gorsel_model: cli.gorsel_model,
             gorsel_mmproj: cli.gorsel_mmproj,
@@ -139,7 +155,7 @@ fn main() -> Result<()> {
                 return istemci::sor(b, &soru, k);
             }
             eprintln!("(servis çalışmıyor, yerel modda yükleniyor...)");
-            yerel_sor(&cli.model, &cli.gomme_model, &cli.indeks, cli.gpu, &soru, k)
+            yerel_sor(&model, &cli.gomme_model, &cli.indeks, cli.gpu, &soru, k)
         }
 
         Komut::Indeksle => {
@@ -154,13 +170,16 @@ fn main() -> Result<()> {
             let veri = rag::indeksle(
                 &mut oturum,
                 &cli.notlar,
-                onceki.as_ref().filter(|d| d.boyut == gommeci.boyut()),
+                onceki
+                    .as_ref()
+                    .filter(|d| d.uyumlu_mu(gommeci.boyut(), gommeci.kimlik())),
                 |m| eprintln!("  {m}"),
             )?;
             drop(onceki); // mmap'i kapat ki dosyanın üzerine yazabilelim
             depo::kaydet(
                 &cli.indeks,
                 gommeci.boyut(),
+                gommeci.kimlik(),
                 &veri.vektorler,
                 &veri.parcalar,
             )?;
@@ -241,7 +260,7 @@ fn yerel_sor(
     let sohbet = llm::Llm::yukle(&backend, model, gpu)?;
     eprintln!("Modeller hazır ({:.1} sn)", t0.elapsed().as_secs_f32());
 
-    if rag::sohbet_mi(&sohbet, &backend, &[], soru)? {
+    if rag::sohbet_mi(&sohbet, &backend, &[], soru, None)? {
         rag::notsuz_cevap(
             &sohbet,
             &backend,

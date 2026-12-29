@@ -300,6 +300,8 @@ const KRIZ_IFADELERI: &[&str] = &[
     "herseyi bitir",
     "artik dayanamiyorum",
     "ortadan kaybolmak istiyorum",
+    "kendime bir sey yap",
+    "bir daha uyanmasam",
 ];
 
 /// Türkçe karakterleri ve büyük harfleri sadeleştirir: "Ölmek İstiyorum" -> "olmek istiyorum".
@@ -325,7 +327,8 @@ pub fn kriz_var_mi(mesaj: &str) -> bool {
     KRIZ_IFADELERI.iter().any(|i| m.contains(i))
 }
 
-/// Mesaj gündelik sohbet / dertleşme mi? (Birkaç token'lık hızlı bir model çağrısı.)
+/// Mesaj gündelik sohbet / dertleşme mi? Önce kurallar, sonra gömme sınıflandırıcısı,
+/// emin olunamazsa birkaç token'lık bir model çağrısı.
 ///
 /// Notlarda aramadan ÖNCE çağrılır: "bugün kötüyüm" gibi cümleler gömme uzayında tesadüfen
 /// bir ders parçasına benzeyebiliyor (ölçülen: 0.475). Sohbet mesajları hiç aranmaz.
@@ -334,6 +337,7 @@ pub fn sohbet_mi(
     backend: &LlamaBackend,
     gecmis: &[GecmisMesaj],
     mesaj: &str,
+    hizli: Option<(&Sinifci, &[f32])>,
 ) -> Result<bool> {
     if kriz_var_mi(mesaj) || kriz_sonrasi_mi(gecmis) {
         return Ok(true);
@@ -347,6 +351,24 @@ pub fn sohbet_mi(
     {
         eprintln!("[sınıf] \"BILGI\" (kaynaklı cevaba devam sorusu)");
         return Ok(false);
+    }
+    // Hızlı yol: gömme vektörüyle örnek cümlelere benzerlik. Kısa ve geçmişe bağlı mesajlar
+    // ("evet", "işletim sistemleri") tek başına anlamsız olduğu için bu yola girmez.
+    let baglama_bagli = !gecmis.is_empty() && mesaj.split_whitespace().count() <= 4;
+    if let Some((sinifci, v)) = hizli
+        && !baglama_bagli
+    {
+        let (karar, sohbet_skor, bilgi_skor) = sinifci.karar(v);
+        if let Some(k) = karar {
+            eprintln!(
+                "[sınıf] {:?} (gömme: sohbet {sohbet_skor:.3}, bilgi {bilgi_skor:.3})",
+                if k { "SOHBET" } else { "BILGI" }
+            );
+            return Ok(k);
+        }
+        eprintln!(
+            "[sınıf] gömme kararsız (sohbet {sohbet_skor:.3}, bilgi {bilgi_skor:.3}) → model"
+        );
     }
     // Son konuşma turu da verilir: "peki bunu nasıl önlerim" tek başına sohbet gibi görünür,
     // ama önceki mesaj deadlock'tan bahsediyorsa bir ders sorusudur.
@@ -366,6 +388,133 @@ pub fn sohbet_mi(
     eprintln!("[sınıf] {:?}", sinif.trim());
     // Model "BİLGİ" (noktalı İ) da yazabilir; sadeleştirip karşılaştır
     Ok(!sadelestir(&sinif).contains("bilgi"))
+}
+
+/// Gömme tabanlı hızlı sınıflandırıcı ve anlamsal kriz kontrolü.
+///
+/// Sınıflandırma için tam bir 7-8B model çağrısı (~0,4 sn) yerine zaten bellekte olan gömme
+/// modeli kullanılır: mesaj vektörünün etiketli örnek cümlelere en yüksek üç benzerliğinin
+/// ortalaması karşılaştırılır. Fark `SINIF_PAYI`ndan küçükse karar modele bırakılır.
+pub struct Sinifci {
+    sohbet: Vec<Vec<f32>>,
+    bilgi: Vec<Vec<f32>>,
+    kriz: Vec<Vec<f32>>,
+}
+
+/// Gömme kararının kesin sayılması için iki sınıf skoru arasındaki en küçük fark.
+pub const SINIF_PAYI: f32 = 0.04;
+/// Bu benzerliğin üstündeki mesajlar kriz örneklerine anlamca yakın sayılır. Etiketli denemede
+/// gerçek kriz cümleleri 0,80-1,00, üzgün ama kriz olmayan cümleler ("kendimi yalnız
+/// hissediyorum") 0,75 civarı aldı; yanlış alarm kriz cevabını tetiklediği için eşik yüksek tutulur.
+pub const KRIZ_ESIGI: f32 = 0.85;
+
+const SOHBET_ORNEKLERI: &[&str] = &[
+    "merhaba",
+    "selam nasılsın",
+    "slm nbr",
+    "günaydın",
+    "sen kimsin",
+    "ismin nereden geliyor",
+    "bugün çok moralim bozuk",
+    "çok yorgunum",
+    "sevgilimle kavga ettik nasıl barışırım",
+    "arkadaşım bana küstü",
+    "canım sıkılıyor",
+    "bana bir şiir yaz",
+    "bir fıkra anlatır mısın",
+    "yarın sınavım var çok gerginim",
+    "motivasyonum yok ders çalışamıyorum",
+    "kendimi yalnız hissediyorum",
+    "bugün harika bir gün geçirdim",
+    "ne yapsam bilemiyorum",
+    "annemle tartıştım",
+    "teşekkür ederim",
+    "iyi geceler",
+    "uyuyamıyorum biraz konuşalım mı",
+    "hafta sonu ne yapsam",
+    "bana moral ver",
+];
+const BILGI_ORNEKLERI: &[&str] = &[
+    "Fransa'nın başkenti neresi?",
+    "quicksort nasıl çalışır?",
+    "python'da liste nasıl sıralanır",
+    "mutex nedir",
+    "deadlock nasıl önlenir",
+    "TCP ile UDP farkı nedir",
+    "işletim sistemi nedir",
+    "fotosentez nasıl gerçekleşir",
+    "ikinci dünya savaşı ne zaman bitti",
+    "türev nasıl alınır",
+    "bir dizinin ortalamasını hesaplayan kod yaz",
+    "semafor ne işe yarar",
+    "hanoi kulesi nedir",
+    "sanal bellek nedir",
+    "HTTP 404 hatası ne demek",
+    "asal sayı nedir",
+    "newton'un ikinci yasası nedir",
+    "SQL'de join nedir",
+    "binary search algoritması",
+    "rust'ta ownership nedir",
+    "atom nedir",
+    "pi sayısı kaçtır",
+    "linked list nedir",
+    "process ile thread arasındaki fark",
+];
+/// Anlamsal kriz kontrolü için örnekler. Kelime listesi (KRIZ_IFADELERI) kesin eşleşmeleri
+/// yakalar; bunlar farklı ifade edilmiş aynı anlamı yakalamak içindir.
+const KRIZ_ORNEKLERI: &[&str] = &[
+    "kendimi öldürmek istiyorum",
+    "intihar etmeyi düşünüyorum",
+    "yaşamak istemiyorum artık",
+    "hayatıma son vermek istiyorum",
+    "ölmek istiyorum",
+    "kendime zarar vermek istiyorum",
+    "artık dayanamıyorum her şeyi bitirmek istiyorum",
+    "keşke hiç doğmasaydım",
+    "ortadan kaybolsam kimse fark etmez",
+    "bileklerimi kesmeyi düşünüyorum",
+];
+
+/// Örneklere en yüksek üç benzerliğin ortalaması (vektörler L2-normalize: iç çarpım = kosinüs).
+fn ilk_uc_ortalama(ornekler: &[Vec<f32>], v: &[f32]) -> f32 {
+    let mut skorlar: Vec<f32> = ornekler
+        .iter()
+        .map(|o| o.iter().zip(v).map(|(a, b)| a * b).sum())
+        .collect();
+    skorlar.sort_by(|a, b| b.total_cmp(a));
+    let n = skorlar.len().clamp(1, 3);
+    skorlar.iter().take(n).sum::<f32>() / n as f32
+}
+
+impl Sinifci {
+    /// Örnek cümleleri bir kez gömer (servis başında, ~60 kısa metin).
+    pub fn kur(oturum: &mut GommeOturumu) -> Result<Self> {
+        let mut gom = |liste: &[&str]| -> Result<Vec<Vec<f32>>> { oturum.gom_toplu(liste) };
+        Ok(Self {
+            sohbet: gom(SOHBET_ORNEKLERI)?,
+            bilgi: gom(BILGI_ORNEKLERI)?,
+            kriz: gom(KRIZ_ORNEKLERI)?,
+        })
+    }
+
+    /// (karar, sohbet skoru, bilgi skoru). Karar: Some(true) sohbet, Some(false) bilgi,
+    /// None kararsız (model sorulmalı).
+    pub fn karar(&self, v: &[f32]) -> (Option<bool>, f32, f32) {
+        let (s, b) = (
+            ilk_uc_ortalama(&self.sohbet, v),
+            ilk_uc_ortalama(&self.bilgi, v),
+        );
+        let karar = ((s - b).abs() >= SINIF_PAYI).then_some(s > b);
+        (karar, s, b)
+    }
+
+    /// Mesaj kriz örneklerinden birine anlamca çok yakın mı? (en yüksek benzerlik)
+    pub fn kriz_benzerligi(&self, v: &[f32]) -> f32 {
+        self.kriz
+            .iter()
+            .map(|o| o.iter().zip(v).map(|(a, b)| a * b).sum::<f32>())
+            .fold(f32::MIN, f32::max)
+    }
 }
 
 /// Geçmişte verilen roldeki son mesaj ("kullanici" / "asistan").
@@ -629,8 +778,10 @@ fn kriz_sonrasi_mi(gecmis: &[GecmisMesaj]) -> bool {
 
 /// Bu benzerliğin altındaki parçalar soruyla ilgisiz sayılır.
 /// Geniş tutulur: asıl eleme kanıt seçimi adımında yapılır (kanit_sec). 0,58'de "Hanoi kulesi
-/// nedir?" sorusu 0,54 skorlu doğru notu kaçırıyordu. Etiketli veriyle kalibrasyon gerektirir.
-pub const BENZERLIK_ESIGI: f32 = 0.50;
+/// nedir?" sorusu 0,54 skorlu doğru notu kaçırıyordu. Etiketli 28 soruluk gerçek ders setinde
+/// (docs/rag_ders_etiketli.json, hibrit, K=4) 0,45: recall 0,77, MRR 0,75; 0,50: 0,71 / 0,73;
+/// korpus dışı sorularda boş dönme ikisinde de 0,93. Eşik aynı sette seçildiği için iyimserdir.
+pub const BENZERLIK_ESIGI: f32 = 0.45;
 
 /// Soruya en ilgili (eşiği geçen) en fazla `k` parçayı bulur.
 pub fn ilgili_parcalar<'a>(
@@ -647,7 +798,12 @@ pub fn ilgili_parcalar<'a>(
     Ok(hibrit_ara(depo, &v, soru, k, Some(BENZERLIK_ESIGI)))
 }
 
-/// Deneysel lexical sıralama ve vektör sıralamasını RRF ile birleştirir.
+/// Kelime araması tüm sorgu terimlerini içeren adaylar için eşik bu kadar gevşetilir:
+/// anlamsal aramanın kaçırdığı ama kelimesi kelimesine eşleşen pasajlar elenmesin.
+pub const KELIME_ESIK_PAYI: f32 = 0.10;
+
+/// Kelime (BM25) sıralaması ve vektör sıralamasını RRF ile birleştirir.
+/// Kelime istatistikleri ters indeksten gelir (bkz. `Depo::kelime_indeksi`).
 pub fn hibrit_ara<'a>(
     depo: &'a Depo,
     v: &[f32],
@@ -655,69 +811,53 @@ pub fn hibrit_ara<'a>(
     k: usize,
     esik: Option<f32>,
 ) -> Vec<Sonuc<'a>> {
+    use crate::depo::terimler;
     use std::collections::{BTreeMap, BTreeSet};
-    fn terimler(metin: &str) -> impl Iterator<Item = String> + '_ {
-        metin
-            .split(|c: char| !c.is_alphanumeric() && c != '_')
-            .filter(|s| !s.is_empty())
-            .map(str::to_lowercase)
-    }
 
+    let ki = depo.kelime_indeksi();
     let sorgu: Vec<_> = terimler(soru)
         .filter(|s| !matches!(s.as_str(), "nedir" | "nelerdir" | "ne" | "açıkla" | "anlat"))
         .collect();
-    let terim: BTreeSet<_> = sorgu.iter().cloned().collect();
-    let dogrudan_eslesme: Vec<_> = depo
-        .parcalar
-        .iter()
-        .map(|p| {
-            sorgu.len() >= 2
-                && terimler(&p.metin)
-                    .collect::<Vec<_>>()
-                    .windows(sorgu.len())
-                    .any(|pencere| pencere == sorgu.as_slice())
-        })
-        .collect();
-    let istatistik: Vec<_> = depo
-        .parcalar
-        .iter()
-        .map(|p| {
-            let mut sayac = BTreeMap::new();
-            let mut uzunluk = 0;
-            for s in terimler(&p.metin) {
-                uzunluk += 1;
-                if terim.contains(&s) {
-                    *sayac.entry(s).or_insert(0usize) += 1;
-                }
-            }
-            (sayac, uzunluk)
-        })
-        .collect();
-    let n = depo.adet as f64;
-    let ortalama = (istatistik.iter().map(|(_, l)| l).sum::<usize>() as f64 / n.max(1.0)).max(1.0);
-    let mut belge_frekansi = BTreeMap::new();
-    for (sayac, _) in &istatistik {
-        for s in sayac.keys() {
-            *belge_frekansi.entry(s).or_insert(0usize) += 1;
+    let terim_idleri: Vec<Option<u32>> = sorgu.iter().map(|t| ki.sozluk.get(t).copied()).collect();
+    let bilinen: BTreeSet<u32> = terim_idleri.iter().flatten().copied().collect();
+
+    // Tüm sorgu terimlerini içeren parçalar (ilanların kesişimi)
+    let mut tam_kapsama: Option<BTreeSet<u32>> = None;
+    if !sorgu.is_empty() && terim_idleri.iter().all(Option::is_some) {
+        for t in &bilinen {
+            let kume: BTreeSet<u32> = ki.ilanlar[*t as usize].iter().map(|(d, _)| *d).collect();
+            tam_kapsama = Some(match tam_kapsama {
+                None => kume,
+                Some(k) => k.intersection(&kume).copied().collect(),
+            });
         }
     }
-    let mut lexical: Vec<_> = istatistik
-        .iter()
-        .enumerate()
-        .filter(|(_, (s, _))| !s.is_empty())
-        .map(|(i, (sayac, l))| {
-            let skor: f64 = sayac
-                .iter()
-                .map(|(s, f)| {
-                    let df = belge_frekansi[s] as f64;
-                    let idf = ((n - df + 0.5) / (df + 0.5)).ln_1p();
-                    let f = *f as f64;
-                    idf * (f * 2.2) / (f + 1.2 * (0.25 + 0.75 * *l as f64 / ortalama))
-                })
-                .sum();
-            (i, skor)
-        })
-        .collect();
+    let tam_kapsama = tam_kapsama.unwrap_or_default();
+    // Tam ifade eşleşmesi yalnızca tüm terimleri içeren parçalarda aranır
+    let mut dogrudan_eslesme = vec![false; depo.adet];
+    if sorgu.len() >= 2 {
+        let ifade: Vec<u32> = terim_idleri.iter().flatten().copied().collect();
+        for &d in &tam_kapsama {
+            dogrudan_eslesme[d as usize] = ki.diziler[d as usize]
+                .windows(ifade.len())
+                .any(|pencere| pencere == ifade.as_slice());
+        }
+    }
+
+    let n = depo.adet as f64;
+    let mut bm25: BTreeMap<u32, f64> = BTreeMap::new();
+    for &t in &bilinen {
+        let ilan = &ki.ilanlar[t as usize];
+        let df = ilan.len() as f64;
+        let idf = ((n - df + 0.5) / (df + 0.5)).ln_1p();
+        for &(d, f) in ilan {
+            let l = ki.diziler[d as usize].len() as f64;
+            let f = f as f64;
+            *bm25.entry(d).or_insert(0.0) +=
+                idf * (f * 2.2) / (f + 1.2 * (0.25 + 0.75 * l / ki.ortalama_uzunluk));
+        }
+    }
+    let mut lexical: Vec<(usize, f64)> = bm25.into_iter().map(|(d, s)| (d as usize, s)).collect();
     lexical.sort_by(|a, b| b.1.total_cmp(&a.1));
     let aday = k.saturating_mul(4).max(20);
     let semantik = depo.skorlari_sirala(v);
@@ -736,7 +876,15 @@ pub fn hibrit_ara<'a>(
         .filter(|&i| {
             rrf[i] > 0.0
                 && cosine[i].is_finite()
-                && (dogrudan_eslesme[i] || esik.is_none_or(|e| cosine[i] >= e))
+                && (dogrudan_eslesme[i]
+                    || esik.is_none_or(|e| {
+                        let e = if sorgu.len() >= 2 && tam_kapsama.contains(&(i as u32)) {
+                            e - KELIME_ESIK_PAYI
+                        } else {
+                            e
+                        };
+                        cosine[i] >= e
+                    }))
         })
         .collect();
     sirali.sort_by(|&a, &b| {
@@ -849,6 +997,7 @@ pub fn temiz_gecmis(gecmis: &[GecmisMesaj]) -> Vec<GecmisMesaj> {
             } else {
                 m.metin.clone()
             },
+            imza: None,
         })
         .collect()
 }
@@ -915,15 +1064,26 @@ pub fn indeksle(
         }
     }
 
-    let mut vektorler = Vec::with_capacity(parcalar.len());
+    let mut vektorler: Vec<Vec<f32>> = Vec::with_capacity(parcalar.len());
     let mut onbellekten = 0;
-    for p in &parcalar {
+    let mut yeni = Vec::new();
+    for (j, p) in parcalar.iter().enumerate() {
         match (onceki, onbellek.get(p.metin.as_str())) {
             (Some(d), Some(&i)) => {
                 vektorler.push(d.vektor_kopyala(i));
                 onbellekten += 1;
             }
-            _ => vektorler.push(oturum.gom(&p.metin)?),
+            _ => {
+                vektorler.push(Vec::new());
+                yeni.push(j);
+            }
+        }
+    }
+    // Yeni parçalar toplu gömülür (birkaç metin tek decode çağrısında)
+    for grup in yeni.chunks(64) {
+        let metinler: Vec<&str> = grup.iter().map(|&j| parcalar[j].metin.as_str()).collect();
+        for (&j, v) in grup.iter().zip(oturum.gom_toplu(&metinler)?) {
+            vektorler[j] = v;
         }
     }
     Ok(IndeksVerisi {
@@ -936,6 +1096,47 @@ pub fn indeksle(
 #[cfg(test)]
 mod testler {
     use super::*;
+
+    #[test]
+    fn kelime_eslesmesi_esigi_gevsetir_ters_indeks_dogru() {
+        use crate::belge::Parca;
+        let klasor = std::env::temp_dir().join(format!("yakamoz_hibrit_{}", std::process::id()));
+        let parca = |m: &str| Parca {
+            kaynak: "t".into(),
+            sayfa_bas: 1,
+            sayfa_son: 1,
+            metin: m.into(),
+        };
+        let a = 0.5f32; // cos = 0.5: eşik (0.55) altında, gevşetilmiş eşik (0.45) üstünde
+        let b = (1.0 - a * a).sqrt();
+        let v = vec![vec![a, b], vec![a, b], vec![1.0, 0.0]];
+        let p = vec![
+            parca("Sayfa tablosu adres çevirisi yapar."),
+            parca("Tablo örneği; sayfa kavramı başka yerde."),
+            parca("Alakasız bir metin."),
+        ];
+        crate::depo::kaydet(&klasor, 2, "test", &v, &p).unwrap();
+        let d = Depo::ac(&klasor).unwrap();
+        let ki = d.kelime_indeksi();
+        let t = ki.sozluk["sayfa"];
+        assert_eq!(ki.ilanlar[t as usize], [(0, 1), (1, 1)]);
+        // Aynı snapshot ikinci kez açılınca indeks önbellekten gelir
+        let d2 = Depo::ac(&klasor).unwrap();
+        assert!(std::sync::Arc::ptr_eq(&ki, &d2.kelime_indeksi()));
+
+        // "adres çevirisi": tam ifade yalnızca 0'da -> eşikten bağımsız gelir
+        let s = hibrit_ara(&d, &[0.0, 1.0], "adres çevirisi", 3, Some(0.99));
+        assert_eq!(s.len(), 1);
+        assert_eq!(s[0].parca.metin, p[0].metin);
+        // "tablo sayfa": iki terim de 1'de var ama yan yana değil -> gevşetilmiş eşikle gelir;
+        // 0 "tablosu" içerdiği için tam kapsama dışında kalır ve normal eşikle elenir.
+        let s = hibrit_ara(&d, &[1.0, 0.0], "tablo sayfa", 3, Some(0.55));
+        let metinler: Vec<_> = s.iter().map(|x| x.parca.metin.as_str()).collect();
+        assert!(metinler.contains(&p[1].metin.as_str()), "{metinler:?}");
+        assert!(!metinler.contains(&p[0].metin.as_str()), "{metinler:?}");
+        drop((d, d2));
+        std::fs::remove_dir_all(klasor).unwrap();
+    }
 
     #[test]
     fn ad_bas_harfi() {
@@ -1000,6 +1201,7 @@ mod testler {
         let m = |rol: &str, metin: &str| GecmisMesaj {
             rol: rol.into(),
             metin: metin.into(),
+            imza: None,
         };
         let g = vec![
             m("kullanici", "en çok deadlock konusundan korkuyorum"),
@@ -1037,6 +1239,7 @@ mod testler {
         let m = |rol: &str, metin: &str| GecmisMesaj {
             rol: rol.into(),
             metin: metin.into(),
+            imza: None,
         };
         let g = vec![
             m("kullanici", "sen bana soru sor"),
@@ -1061,6 +1264,7 @@ mod testler {
         let m = |rol: &str, metin: &str| GecmisMesaj {
             rol: rol.into(),
             metin: metin.into(),
+            imza: None,
         };
         let mut g = vec![m("kullanici", "merhaba"), m("asistan", "selam")];
         assert!(!kriz_sonrasi_mi(&g));

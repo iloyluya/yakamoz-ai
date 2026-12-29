@@ -1039,7 +1039,14 @@ mod testler {
             .set_read_timeout(Some(Duration::from_secs(2)))
             .unwrap();
         let (mut sunucu, _) = dinleyici.accept().unwrap();
-        sse_yaz(&mut sunucu, &Yanit::Bitti { sure_ms: 42 }).unwrap();
+        sse_yaz(
+            &mut sunucu,
+            &Yanit::Bitti {
+                sure_ms: 42,
+                imza: None,
+            },
+        )
+        .unwrap();
         sse_bitir(&sunucu).unwrap();
         let mut veri = String::new();
         istemci.read_to_string(&mut veri).unwrap();

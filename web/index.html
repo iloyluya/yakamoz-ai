@@ -1459,10 +1459,12 @@ function dugmeDurumu() {
 }
 
 // Sunucuya gidecek geçmiş: sadece metin. Ekli mesajlarda ek adları da not edilir.
+// Asistan mesajları sunucunun verdiği imzayla gider; imzasızları sunucu modele vermez.
 function gecmisHazirla(mesajlar) {
   return mesajlar.filter((m) => m.metin || m.ekler?.length).slice(-GECMIS_SINIRI).map((m) => ({
     rol: m.rol,
     metin: (m.metin || "") + (m.ekler?.length ? `\n[Ekler: ${m.ekler.map((e) => e.ad).join(", ")}]` : ""),
+    ...(m.imza ? { imza: m.imza } : {}),
   }));
 }
 
@@ -1544,7 +1546,7 @@ async function sor(soru) {
         if (y.tip === "kuyruk") { am.bekleme = `Sırada ${y.onunuzde} mesaj var`; ciz(); }
         else if (y.tip === "parca") { am.metin += y.metin; ciz(); }
         else if (y.tip === "kaynaklar") { am.kaynaklar = y.liste; ciz(); if (aktifId === s.id) dersKaynakCiz(true); }
-        else if (y.tip === "bitti") { am.sure = y.sure_ms; bitti = true; }
+        else if (y.tip === "bitti") { am.sure = y.sure_ms; if (y.imza) am.imza = y.imza; bitti = true; }
         else if (y.tip === "hata") { throw new Error(y.mesaj); }
         if (altta && aktifId === s.id) sohbet.scrollTop = sohbet.scrollHeight;
       }

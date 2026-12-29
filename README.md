@@ -25,15 +25,17 @@ Ders sorularını yüklenen notlardan cevaplar ve hangi belgenin hangi sayfasın
  notlar/ klasörü ──(ReadDirectoryChangesW)──> dosya izleyici thread ──"yeniden indeksle"──┘
 ```
 
-Bir ders sorusunun yolu: (devam sorularında "peki bunu nasıl önlerim" önceki mesajla birleştirilir) → anlamsal + kelime araması (eşik 0,50) → kısa bir model çağrısıyla soruyu doğrudan cevaplayan en fazla iki pasajın seçilmesi → cevabın yalnızca bu pasajlarla üretilip akması → kaynak işaretlerinin kod tarafından eklenmesi.
+Bir ders sorusunun yolu: (devam sorularında "peki bunu nasıl önlerim" önceki mesajla birleştirilir) → anlamsal + kelime araması (eşik 0,45, etiketli ders setiyle seçildi) → kısa bir model çağrısıyla soruyu doğrudan cevaplayan en fazla iki pasajın seçilmesi → cevabın yalnızca bu pasajlarla üretilip akması → kaynak işaretlerinin kod tarafından eklenmesi.
 
 | Modül | Görevi |
 |---|---|
-| `belge.rs` | PDF, TXT ve MD dosyalarından sayfa sayfa metin çıkarır, metni örtüşen parçalara böler |
-| `gomme.rs` | Metni 1024 boyutlu anlam vektörüne çevirir (bge-m3, llama.cpp ile) |
-| `depo.rs` | Kendi ikili biçimimizle vektör deposu. `mmap` ile açılır, SHA-256 ile denetlenir, atomik yazılır |
-| `rag.rs` | Arama, kanıt seçimi, istemler, sohbet/bilgi sınıflandırması, kriz algılama, artımlı indeksleme |
-| `llm.rs` | Yerel dil modeliyle token token cevap üretir; iptal edilebilir, Çince/Kiril/Arap token'lar yasaklı |
+| `belge.rs` | PDF, TXT ve MD dosyalarından sayfa sayfa metin çıkarır, metni paragraf/cümle sonunda biten örtüşen parçalara böler |
+| `gomme.rs` | Metni 1024 boyutlu anlam vektörüne çevirir (bge-m3, llama.cpp ile); indekslemede 16 metne kadar tek decode çağrısında toplu gömme |
+| `depo.rs` | Kendi ikili biçimimizle vektör deposu. `mmap` ile açılır, SHA-256 ile denetlenir, atomik yazılır; gömme modeli kimliğini saklar, kelime araması için ters indeks kurar |
+| `rag.rs` | Hibrit arama (vektör + BM25), kanıt seçimi, istemler, gömmeyle hızlı sohbet/bilgi sınıflandırması, kriz algılama (kelime + anlamsal), artımlı indeksleme |
+| `llm.rs` | Yerel dil modeliyle token token cevap üretir. Bağlam ve KV önbelleği kalıcıdır: ortak istem öneki tekrar hesaplanmaz; KV q8_0, flash attention açık. İptal edilebilir, Çince/Kiril/Arap token'lar yasaklı |
+| `imza.rs` | Asistan cevaplarının HMAC-SHA256 imzası: istemcinin geçmişe uydurduğu asistan mesajları modele verilmez |
+| `profil.rs` | Donanım profili: GPU belleği yetersizse ya da GPU yoksa tek 3B modele geçer |
 | `hitap.rs` | Cevap filtresi: "siz" hitabını akış sırasında "sen"e çevirir ("yapabilirsiniz" → "yapabilirsin"), istemdeki notları taklit eden parantezli satırları ayıklar; kod bloklarına dokunmaz |
 | `servis.rs` | Arka plan servisi: thread'ler, iş kuyruğu, model takası, ders indeksleme, dosya izleme, düzgün kapanma |
 | `dersler.rs` | Ders kataloğu, öğretmen/öğrenci rolleri, ders belgeleri ve indeks durumu |
@@ -65,13 +67,18 @@ Gereksinimler: Rust, Visual Studio C++ Build Tools, CMake. GPU için ayrıca CUD
 .\derle.ps1           # GPU destekli derleme (.\derle.ps1 -Cpu ile sadece CPU)
 .\derle.ps1 -Test     # birim testleri
 .\baslat.ps1          # servisi başlatır ve tarayıcıda http://127.0.0.1:7878 adresini açar
+node scripts/davranis.mjs C:\dev\ders-target\release\ders_asistani.exe   # davranış regresyonu (gerçek modeller)
+node scripts/olcum.mjs C:\dev\ders-target\release\ders_asistani.exe 2    # gecikme ve VRAM ölçümü
 ```
+
+Donanım profili `--profil otomatik|guclu|hafif` ile seçilir (varsayılan `otomatik`). Otomatik profil `nvidia-smi` ile GPU belleğine bakar: 5,8 GB ve üstünde ders için Qwen2.5-7B, sohbet için Turkish-Llama-8B; altında ya da GPU yoksa tek Qwen2.5-3B (ders ve sohbet aynı model, takas yok). `--model` / `--sohbet-model` verilirse profil onları değiştirmez. İki rol aynı dosyayı gösterirse model bir kez yüklenir.
 
 Modeller `../models/` klasöründe durur:
 
 | Model | Görevi |
 |---|---|
 | `qwen2.5-7b-instruct-q4_k_m.gguf` | Ders soruları, kanıt seçimi, ekli belgeler |
+| `qwen2.5-3b-instruct-q4_k_m.gguf` | Hafif profil: zayıf GPU ya da sadece CPU'da ders + sohbet |
 | `turkish-llama-8b-dpo-Q4_K_M.gguf` | Türkçe sohbet |
 | `gemma-3-4b-it-Q4_K_M.gguf` + `gemma-3-4b-mmproj-f16.gguf` | Resim anlama |
 | `bge-m3-Q8_0.gguf` | Metni vektöre çevirme |
@@ -92,13 +99,17 @@ ders_asistani indeksle            # notları yeniden indeksler
 
 | Durum | Süre |
 |---|---|
-| Modellerin yüklenmesi (servis başlangıcında bir kez) | ~7 sn |
-| Ders sorusu, ilk parça (kanıt seçimi dahil) | ~3 sn |
-| Ders sorusu, cevabın tamamı | ~5–10 sn |
-| Sohbet ve ders modeli arasında takas | 5–16 sn |
-| 189 sayfalık PDF'in ilk indekslenmesi | ~48 sn |
+| Servisin hazır olması (gömme modeli + indeks) | ~3,3 sn |
+| Ders sorusu, ilk parça (kanıt seçimi dahil) | ~1 sn |
+| Ders sorusu, cevabın tamamı | ~3–4 sn |
+| Sohbet mesajı, ilk parça / tamamı | ~1 sn / ~3 sn |
+| Sohbet ve ders modeli arasında takas | ~3,5–4 sn (geçişli konuşmada ilk parça ~3,5 sn) |
+| Tepe GPU belleği | 5,7 GB |
+| 189 sayfalık ders notlarının sıfırdan indekslenmesi | ~4 sn |
 | Yeni bir not eklenmesi (artımlı indeksleme) | ~1 sn |
-| 60 parça içinde vektör araması | <1 ms |
+| 73 parça içinde vektör araması | <1 ms |
+
+Ayrıntı ve önce/sonra karşılaştırması: [BENCHMARKS](docs/BENCHMARKS.md).
 
 ## Not
 

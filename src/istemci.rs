@@ -40,7 +40,7 @@ pub fn sor(baglanti: TcpStream, soru: &str, k: usize) -> Result<()> {
                 std::io::stdout().flush()?;
             }
             Yanit::Kaynaklar { liste } => kaynaklar = liste,
-            Yanit::Bitti { sure_ms } => {
+            Yanit::Bitti { sure_ms, .. } => {
                 if !kaynaklar.is_empty() {
                     println!("\n\nKaynaklar:");
                     for k in &kaynaklar {

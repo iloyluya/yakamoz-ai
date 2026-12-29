@@ -85,11 +85,11 @@ fn simdi() -> u64 {
         .unwrap_or(0)
 }
 
-fn hex(bayt: &[u8]) -> String {
+pub(crate) fn hex(bayt: &[u8]) -> String {
     bayt.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn rastgele(n: usize) -> Result<Vec<u8>> {
+pub(crate) fn rastgele(n: usize) -> Result<Vec<u8>> {
     let mut v = vec![0u8; n];
     getrandom::getrandom(&mut v).map_err(|e| anyhow::anyhow!("rastgele sayı üretilemedi: {e}"))?;
     Ok(v)
