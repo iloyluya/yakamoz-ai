@@ -3,17 +3,21 @@
 | Kontrol | Sonuç |
 |---|---|
 | Başlangıç GPU release testleri | 22 başarılı |
-| Son GPU release testleri | 31 başarılı, 1 sentetik benchmark ayrı çalışır |
+| Son GPU release testleri | 37 başarılı, 1 sentetik benchmark ayrı çalışır |
+| Ders modülü (dersler.rs) | 6 test: ders kodu denetimi, kalıcılık, rollere göre erişim, belge ve indeks durumu, ders silme ve aynı kodla yeniden açma, silinen hesabın üyelikleri |
 | Sentetik benchmark | 60–100.000 vektörde ayrı çalıştırıldı ve ilk K eşitlik kontrolü geçti |
 | cargo check --offline ve cargo check --offline --release --features gpu | Başarılı |
-| cargo clippy --offline --release --features gpu --all-targets | Başarılı. Mevcut iki RAG fonksiyonu için argüman sayısı uyarısı var |
-| cargo build --offline --release --features gpu | Varsayılan exe çalışan servis tarafından kilitli. Aynı derleme cache'i ve C:/dev/ders-audit-artifacts hedefiyle başarılı |
-| cargo fmt --check | Başarısız. Başlangıçtan gelen biçim farkları değiştirilmeyen llm.rs dahil devam ediyor |
-| Tarayıcı betiği ve smoke betiği node --check | Başarılı |
+| cargo clippy --offline --release --features gpu --all-targets | Başarılı, uyarı yok |
+| cargo build --offline --release --features gpu | Başarılı |
+| cargo fmt --check | Başarılı |
+| Tarayıcı betikleri ve smoke betiği node --check | Başarılı |
 | İzole süreç smoke | Başarılı. HTTP, Origin, 401/403, oturum kapatma, hesaplar arası sohbet ayrımı, SSE kapanışı, NDJSON ve bağlantı kotası |
 | Qwen2.5-3B Q4_K_M gerçek CPU çıkarımı | Cold ve warm SSE senaryoları başarılı |
-| Donanımda GPU model çıkarımı ve WebGL görsel testi | Çalıştırılmadı |
+| GPU'da uçtan uca ders senaryosu | Başarılı. Ayrı veri klasörüyle: ders açma, üye ekleme, öğrencinin yükleyememesi (403), not yükleme ve indeksleme, akışlı ders cevabı ve kaynak, ders dışı soruda "bulamadım", genel sohbette notlardan Hanoi cevabı, öğrencinin belge silememesi, belge silme, hesap silinince üyeliğin kalkması, ders silme |
+| WebGL deniz animasyonu | Headless Edge ile açık/koyu tema, giriş, karşılama, sohbet ve mobil görünüm ekran görüntüleri incelendi. Intel Iris Xe üzerinde çalıştı |
 
-Yeni regresyonlar parçalı HTTP ve NDJSON, eksik gövde, başlık boyutu/Host/Origin, Windows loopback üzerinde SSE son olayı ve FIN, queue overflow, akış düşürülünce iptal, v1 okuma ve v2 snapshot bozulması, başarısız hesap dosyası yazımında bellek durumunun korunması ve kaynak numarası ayrıştırmadır.
+Uçtan uca senaryoda (RTX 3050, Qwen2.5-7B) ders sorusunda ilk parça yaklaşık 2,9 sn, cevabın tamamı yaklaşık 4,8 sn sürdü. İlk parçadan önceki sürenin bir kısmı kanıt seçimi çağrısıdır.
 
-Izole smoke işlemi geçici dizinde çalışır ve yalnızca kendi child sürecini sonlandırır. Bu test graceful shutdown ölçmez. Native çökme, GPU bellek yetersizliği, PDF worker izolasyonu, eşzamanlı dış süreçle mmap değişimi, fuzz ve tarayıcı erişilebilirliği henüz test edilmedi.
+Regresyon testleri: parçalı HTTP ve NDJSON, eksik gövde, başlık boyutu/Host/Origin, Windows loopback üzerinde SSE son olayı ve FIN, queue overflow, akış düşürülünce iptal, v1 okuma ve v2 snapshot bozulması, başarısız hesap dosyası yazımında bellek durumunun korunması, kanıt seçimi çıktısının ayrıştırılması.
+
+İzole smoke işlemi geçici dizinde çalışır ve yalnızca kendi child sürecini sonlandırır. Bu test graceful shutdown ölçmez. Native çökme, GPU bellek yetersizliği, PDF worker izolasyonu, eşzamanlı dış süreçle mmap değişimi, fuzz ve tarayıcı erişilebilirliği henüz test edilmedi.
